@@ -87,7 +87,7 @@ public class NettyKdcNetwork {
                 .childHandler(createChannelInitializer());
 
         // Start the server.
-        b.bind(tcpAddress.getPort()).sync();
+        b.bind(tcpAddress).sync();
         if (udpAddress != null) {
             startUDPServer();
         }
@@ -97,9 +97,8 @@ public class NettyKdcNetwork {
         this.group = new NioEventLoopGroup();
         Bootstrap b = new Bootstrap();
         b.group(group).channel(NioDatagramChannel.class)
-                .option(ChannelOption.SO_BROADCAST, true)
                 .handler((ChannelHandler) new NettyKdcUdpServerHandler(kdcContext));
-        b.bind(udpAddress.getPort()).sync();
+        b.bind(udpAddress).sync();
     }
 
     static class KrbMessageDecoder extends LengthFieldBasedFrameDecoder {
