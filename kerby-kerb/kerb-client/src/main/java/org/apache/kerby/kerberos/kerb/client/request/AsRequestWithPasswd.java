@@ -24,6 +24,7 @@ import org.apache.kerby.kerberos.kerb.client.KrbContext;
 import org.apache.kerby.kerberos.kerb.client.KrbOption;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
+import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
 
 public class AsRequestWithPasswd extends AsRequest {
@@ -41,8 +42,19 @@ public class AsRequestWithPasswd extends AsRequest {
     @Override
     public EncryptionKey getClientKey() throws KrbException {
         if (super.getClientKey() == null) {
-            EncryptionKey tmpKey = EncryptionHandler.string2Key(getClientPrincipal().getName(),
-                    getPassword(), getChosenEncryptionType());
+            String salt = getEtypeSalt();
+            byte[] s2kParams = getEtypeS2kParams();
+            EncryptionKey tmpKey;
+            if (salt != null || s2kParams != null) {
+                String effectiveSalt = salt != null
+                        ? salt
+                        : PrincipalName.makeSalt(new PrincipalName(getClientPrincipal().getName()));
+                tmpKey = EncryptionHandler.string2Key(getPassword(),
+                        effectiveSalt, s2kParams, getChosenEncryptionType());
+            } else {
+                tmpKey = EncryptionHandler.string2Key(getClientPrincipal().getName(),
+                        getPassword(), getChosenEncryptionType());
+            }
             setClientKey(tmpKey);
         }
         return super.getClientKey();

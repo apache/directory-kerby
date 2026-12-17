@@ -110,6 +110,9 @@ public class DefaultInternalKrbClient extends AbstractInternalKrbClient {
                                 boolean tryNextKdc)
         throws KrbException, IOException {
 
+        if (tryNextKdc) {
+            request.resetForNextKdc();
+        }
         TransportPair tpair = ClientUtil.getTransportPair(setting, kdcString);
         KrbNetwork network = new KrbNetwork();
         network.setSocketTimeout(setting.getTimeout());

@@ -71,6 +71,12 @@ public class AsRequest extends KdcRequest {
     }
 
     @Override
+    public void invalidateCachedKeys() {
+        super.invalidateCachedKeys();
+        this.clientKey = null;
+    }
+
+    @Override
     public void process() throws KrbException {
         super.process();
 
