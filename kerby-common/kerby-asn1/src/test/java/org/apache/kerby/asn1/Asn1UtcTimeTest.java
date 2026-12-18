@@ -85,6 +85,19 @@ public class Asn1UtcTimeTest {
         testDecodingWith(date, "0x17 0D 30 33 30 37 30 34 31 31 33 33 32 38 5A");
     }
 
+    // RFC 5280 4.1.2.5.1: YY >= 50 is 19YY, YY < 50 is 20YY, regardless of today's date.
+    @Test
+    public void testDecodingTwoDigitYearPivot() throws Exception {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        sdf.setTimeZone(new SimpleTimeZone(0, "Z"));
+        // "491231235959Z"
+        testDecodingWith(sdf.parse("2049-12-31 23:59:59"),
+                "0x17 0D 34 39 31 32 33 31 32 33 35 39 35 39 5A");
+        // "500101000000Z"
+        testDecodingWith(sdf.parse("1950-01-01 00:00:00"),
+                "0x17 0D 35 30 30 31 30 31 30 30 30 30 30 30 5A");
+    }
+
     private void testDecodingWith(Date expectedValue, String content) throws IOException {
         Asn1UtcTime decoded = new Asn1UtcTime();
         decoded.useDER();

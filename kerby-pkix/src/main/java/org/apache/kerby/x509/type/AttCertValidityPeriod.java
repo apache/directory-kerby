@@ -23,9 +23,11 @@ import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.type.Asn1GeneralizedTime;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
-import org.apache.kerby.asn1.type.Asn1UtcTime;
 
 /**
+ * Attribute certificate validity period, as defined in RFC 5755, section 4.1.
+ * Both times are always GeneralizedTime.
+ *
  * <pre>
  *  AttCertValidityPeriod  ::= SEQUENCE {
  *       notBeforeTime  GeneralizedTime,
@@ -50,8 +52,8 @@ public class AttCertValidityPeriod extends Asn1SequenceType {
     }
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
-        new Asn1FieldInfo(AttCertValidityPeriodField.NOT_BEFORE, Asn1UtcTime.class),
-        new Asn1FieldInfo(AttCertValidityPeriodField.NOT_AFTER, Asn1UtcTime.class)
+        new Asn1FieldInfo(AttCertValidityPeriodField.NOT_BEFORE, Asn1GeneralizedTime.class),
+        new Asn1FieldInfo(AttCertValidityPeriodField.NOT_AFTER, Asn1GeneralizedTime.class)
     };
 
     public AttCertValidityPeriod() {

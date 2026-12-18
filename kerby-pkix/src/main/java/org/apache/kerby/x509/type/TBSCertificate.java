@@ -73,7 +73,7 @@ public class TBSCertificate extends Asn1SequenceType {
             new Asn1FieldInfo(TBSCertificateField.SERIAL_NUMBER, CertificateSerialNumber.class),
             new Asn1FieldInfo(TBSCertificateField.SIGNATURE, AlgorithmIdentifier.class),
             new Asn1FieldInfo(TBSCertificateField.ISSUER, Name.class),
-            new Asn1FieldInfo(TBSCertificateField.VALIDITY, AttCertValidityPeriod.class),
+            new Asn1FieldInfo(TBSCertificateField.VALIDITY, Validity.class),
             new Asn1FieldInfo(TBSCertificateField.SUBJECT, Name.class),
             new Asn1FieldInfo(TBSCertificateField.SUBJECT_PUBLIC_KEY_INFO, SubjectPublicKeyInfo.class),
             new ImplicitField(TBSCertificateField.ISSUER_UNIQUE_ID, 1, Asn1BitString.class),
@@ -117,11 +117,11 @@ public class TBSCertificate extends Asn1SequenceType {
         setFieldAs(TBSCertificateField.ISSUER, attCertIssuer);
     }
 
-    public AttCertValidityPeriod getValidity() {
-        return getFieldAs(TBSCertificateField.VALIDITY, AttCertValidityPeriod.class);
+    public Validity getValidity() {
+        return getFieldAs(TBSCertificateField.VALIDITY, Validity.class);
     }
 
-    public void setValidity(AttCertValidityPeriod validity) {
+    public void setValidity(Validity validity) {
         setFieldAs(TBSCertificateField.VALIDITY, validity);
     }
 
