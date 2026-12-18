@@ -33,6 +33,12 @@ import java.util.SimpleTimeZone;
  * Ref. ASN1UTCTime class in BouncyCastle library.
  */
 public class Asn1UtcTime extends Asn1Simple<Date> {
+    /**
+     * RFC 5280 section 4.1.2.5.1: a two-digit year YY >= 50 means 19YY,
+     * and YY < 50 means 20YY. So two-digit years start at 1950-01-01T00:00:00Z.
+     */
+    private static final long TWO_DIGIT_YEAR_START = -631152000000L;
+
     public Asn1UtcTime() {
         this(null);
     }
@@ -71,6 +77,7 @@ public class Asn1UtcTime extends Asn1Simple<Date> {
 
         SimpleDateFormat sdf = new SimpleDateFormat("yyMMddHHmmssZ", Locale.US);
         sdf.setTimeZone(new SimpleTimeZone(0, "Z"));
+        sdf.set2DigitYearStart(new Date(TWO_DIGIT_YEAR_START));
         try {
             setValue(sdf.parse(fixedDateStr));
         } catch (ParseException e) {

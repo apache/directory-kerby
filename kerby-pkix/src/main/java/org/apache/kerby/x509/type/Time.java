@@ -52,6 +52,9 @@ public class Time extends Asn1Choice {
         }
     }
 
+    // RFC 5280: dates from 2050-01-01T00:00:00Z on must use GeneralizedTime.
+    private static final long UTC_TIME_LIMIT = 2524608000000L;
+
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new Asn1FieldInfo(TimeField.UTC_TIME, Asn1UtcTime.class),
         new Asn1FieldInfo(TimeField.GENERAL_TIME, Asn1GeneralizedTime.class)
@@ -75,5 +78,35 @@ public class Time extends Asn1Choice {
 
     public void setGeneralTime(Asn1GeneralizedTime generalTime) {
         setChoiceValue(TimeField.GENERAL_TIME, generalTime);
+    }
+
+    /**
+     * Get the time value, whichever of the two forms it is encoded in.
+     *
+     * @return the time, or null if no value is set
+     */
+    public Date getTime() {
+        Object value = getValue();
+        if (value instanceof Asn1UtcTime) {
+            return ((Asn1UtcTime) value).getValue();
+        }
+        if (value instanceof Asn1GeneralizedTime) {
+            return ((Asn1GeneralizedTime) value).getValue();
+        }
+        return null;
+    }
+
+    /**
+     * Set the time value, using the encoding RFC 5280 requires:
+     * UTCTime for dates through the year 2049, GeneralizedTime from 2050.
+     *
+     * @param time the time to set
+     */
+    public void setTime(Date time) {
+        if (time.getTime() < UTC_TIME_LIMIT) {
+            setUtcTime(new Asn1UtcTime(time));
+        } else {
+            setGeneralTime(new Asn1GeneralizedTime(time));
+        }
     }
 }
