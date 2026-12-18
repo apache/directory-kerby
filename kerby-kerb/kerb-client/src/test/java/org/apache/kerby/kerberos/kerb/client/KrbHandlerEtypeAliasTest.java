@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -46,6 +48,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -139,6 +142,104 @@ public class KrbHandlerEtypeAliasTest {
         assertThat(request.getTotalPreauthRetryCount()).isEqualTo(1);
     }
 
+    @TestFactory
+    public Stream<DynamicTest> testAesIterationCounts() {
+        return Stream.of(EncryptionType.AES128_CTS_HMAC_SHA1_96, EncryptionType.AES128_CTS,
+                EncryptionType.AES256_CTS_HMAC_SHA1_96, EncryptionType.AES256_CTS)
+                .flatMap(type -> IntStream.of(0, 1, 4095, 4096, 1_000_000, 1_000_001, -1)
+                        .mapToObj(iterations -> dynamicTest(type + "/" + iterations, () -> {
+                            KdcRequest request = newRequest(type.getName());
+                            RecordingHandler handler = new RecordingHandler();
+                            byte[] params = ByteBuffer.allocate(4).putInt(iterations).array();
+                            if (iterations < 4096 || iterations > 1_000_000) {
+                                KrbException error = assertThrows(KrbException.class,
+                                        () -> handler.onResponseMessage(request, preauthRequired(type, params)));
+                                assertThat(error.getKrbErrorCode()).isEqualTo(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
+                                assertThat(handler.retryCount).isZero();
+                                assertThat(request.getEtypeS2kParams()).isNull();
+                            } else {
+                                handler.onResponseMessage(request, preauthRequired(type, params));
+                                assertThat(handler.retryCount).isEqualTo(1);
+                                assertThat(request.getEtypeS2kParams()).containsExactly(params);
+                            }
+                        })));
+    }
+
+    @TestFactory
+    public Stream<DynamicTest> testCamelliaIterationCounts() {
+        // Camellia is not supported by the client's strength-ordering helper.
+        // Exercise only the parameter validator, without changing that boundary.
+        return Stream.of(EncryptionType.CAMELLIA128_CTS_CMAC, EncryptionType.CAMELLIA128_CTS,
+                EncryptionType.CAMELLIA256_CTS_CMAC, EncryptionType.CAMELLIA256_CTS)
+                .flatMap(type -> IntStream.of(0, 1, 4096, 32767, 32768, 1_000_000, 1_000_001, -1)
+                        .mapToObj(iterations -> dynamicTest(type + "/" + iterations, () -> {
+                            byte[] params = ByteBuffer.allocate(4).putInt(iterations).array();
+                            if (iterations < 32768 || iterations > 1_000_000) {
+                                KrbException error = assertThrows(KrbException.class,
+                                        () -> validateParams(type, params));
+                                assertThat(error.getKrbErrorCode()).isEqualTo(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
+                            } else {
+                                assertThat(validateParams(type, params)).containsExactly(params);
+                            }
+                        })));
+    }
+
+    @TestFactory
+    public Stream<DynamicTest> testPbkdf2DefaultParameters() {
+        return pbkdf2Types().map(type -> dynamicTest(type.toString(), () -> {
+            assertThat(validateParams(type, null)).isNull();
+            assertThat(validateParams(type, new byte[0])).isNull();
+        }));
+    }
+
+    @TestFactory
+    public Stream<DynamicTest> testPbkdf2MalformedParameters() {
+        return pbkdf2Types().map(type -> dynamicTest(type.toString(), () -> {
+            for (int length : new int[]{1, 3, 5, 65}) {
+                KrbException error = assertThrows(KrbException.class,
+                        () -> validateParams(type, new byte[length]));
+                assertThat(error.getKrbErrorCode()).isEqualTo(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
+            }
+        }));
+    }
+
+    @Test
+    public void testDesAndRc4ParametersRemainUnchanged() throws Exception {
+        for (EncryptionType type : Arrays.asList(EncryptionType.DES_CBC_CRC, EncryptionType.DES_CBC_MD5,
+                EncryptionType.DES_CBC_MD4, EncryptionType.DES)) {
+            assertThat(validateParams(type, new byte[]{0})).containsExactly((byte) 0);
+            KrbException error = assertThrows(KrbException.class, () -> validateParams(type, new byte[]{1}));
+            assertThat(error.getKrbErrorCode()).isEqualTo(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
+        }
+        for (EncryptionType type : Arrays.asList(EncryptionType.RC4_HMAC, EncryptionType.ARCFOUR_HMAC,
+                EncryptionType.ARCFOUR_HMAC_MD5, EncryptionType.RC4_HMAC_EXP,
+                EncryptionType.ARCFOUR_HMAC_EXP, EncryptionType.ARCFOUR_HMAC_MD5_EXP)) {
+            assertThat(validateParams(type, null)).isNull();
+            KrbException error = assertThrows(KrbException.class, () -> validateParams(type, new byte[]{0}));
+            assertThat(error.getKrbErrorCode()).isEqualTo(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
+        }
+    }
+
+    private Stream<EncryptionType> pbkdf2Types() {
+        return Stream.of(EncryptionType.AES128_CTS_HMAC_SHA1_96, EncryptionType.AES128_CTS,
+                EncryptionType.AES256_CTS_HMAC_SHA1_96, EncryptionType.AES256_CTS,
+                EncryptionType.CAMELLIA128_CTS_CMAC, EncryptionType.CAMELLIA128_CTS,
+                EncryptionType.CAMELLIA256_CTS_CMAC, EncryptionType.CAMELLIA256_CTS);
+    }
+
+    private byte[] validateParams(EncryptionType type, byte[] params) throws Exception {
+        Method validator = KrbHandler.class.getDeclaredMethod("validateS2kParams", EncryptionType.class, byte[].class);
+        validator.setAccessible(true);
+        try {
+            return (byte[]) validator.invoke(new RecordingHandler(), type, params);
+        } catch (InvocationTargetException error) {
+            if (error.getCause() instanceof KrbException) {
+                throw (KrbException) error.getCause();
+            }
+            throw error;
+        }
+    }
+
     private KdcRequest newRequest(String permitted) throws Exception {
         Path configFile = Files.createTempFile(tempDir, "krb5-", ".conf");
         Files.write(configFile, Arrays.asList("[libdefaults]", "default_realm = EXAMPLE.COM",
@@ -165,7 +266,12 @@ public class KrbHandlerEtypeAliasTest {
     }
 
     private ByteBuffer preauthRequired(EncryptionType offered) throws Exception {
+        return preauthRequired(offered, null);
+    }
+
+    private ByteBuffer preauthRequired(EncryptionType offered, byte[] params) throws Exception {
         EtypeInfo2Entry entry = new EtypeInfo2Entry();
+        entry.setS2kParams(params);
         entry.setEtype(offered);
         entry.setSalt("EXAMPLE.COMclient");
         EtypeInfo2 info = new EtypeInfo2();

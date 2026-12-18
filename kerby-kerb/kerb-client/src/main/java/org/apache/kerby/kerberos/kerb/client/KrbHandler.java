@@ -55,6 +55,9 @@ public abstract class KrbHandler {
     private static final int MAX_TOTAL_PREAUTH_RETRIES = 9;
     private static final int MAX_S2KPARAMS_LENGTH = 64;
     private static final int MAX_S2K_ITERATION_COUNT = 1_000_000;
+    // Use the RFC 3962 and RFC 6803 defaults as minimum accepted work factors.
+    private static final int MIN_AES_S2K_ITERATION_COUNT = 4096;
+    private static final int MIN_CAMELLIA_S2K_ITERATION_COUNT = 32768;
     private static final int MAX_SALT_LENGTH = 1024;
     private PreauthHandler preauthHandler;
 
@@ -236,20 +239,12 @@ public abstract class KrbHandler {
             case AES128_CTS:
             case AES256_CTS_HMAC_SHA1_96:
             case AES256_CTS:
+                return validatePbkdf2Params(s2kParams, MIN_AES_S2K_ITERATION_COUNT);
             case CAMELLIA128_CTS_CMAC:
             case CAMELLIA128_CTS:
             case CAMELLIA256_CTS_CMAC:
             case CAMELLIA256_CTS:
-                if (s2kParams.length != 4) {
-                    throw new KrbException(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP,
-                            "Invalid ETYPE_INFO2 s2kparams length for PBKDF2 encryption type");
-                }
-                int iterCount = ByteBuffer.wrap(s2kParams).getInt();
-                if (iterCount < 1 || iterCount > MAX_S2K_ITERATION_COUNT) {
-                    throw new KrbException(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP,
-                            "Unsupported ETYPE_INFO2 s2kparams iteration count");
-                }
-                return s2kParams;
+                return validatePbkdf2Params(s2kParams, MIN_CAMELLIA_S2K_ITERATION_COUNT);
             case DES_CBC_CRC:
             case DES_CBC_MD5:
             case DES_CBC_MD4:
@@ -270,6 +265,20 @@ public abstract class KrbHandler {
             default:
                 return s2kParams;
         }
+    }
+
+    private byte[] validatePbkdf2Params(byte[] s2kParams, int minIterationCount)
+            throws KrbException {
+        if (s2kParams.length != 4) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP,
+                    "Invalid ETYPE_INFO2 s2kparams length for PBKDF2 encryption type");
+        }
+        int iterCount = ByteBuffer.wrap(s2kParams).getInt();
+        if (iterCount < minIterationCount || iterCount > MAX_S2K_ITERATION_COUNT) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP,
+                    "Unsupported ETYPE_INFO2 s2kparams iteration count");
+        }
+        return s2kParams;
     }
 
     /**
