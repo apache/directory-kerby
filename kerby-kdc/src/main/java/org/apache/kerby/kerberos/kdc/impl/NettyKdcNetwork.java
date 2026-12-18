@@ -21,6 +21,7 @@ package org.apache.kerby.kerberos.kdc.impl;
 
 import io.netty.bootstrap.Bootstrap;
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelOption;
@@ -87,7 +88,8 @@ public class NettyKdcNetwork {
                 .childHandler(createChannelInitializer());
 
         // Start the server.
-        b.bind(tcpAddress.getPort()).sync();
+        ChannelFuture tcpFuture = b.bind(tcpAddress).sync();
+        LOG.info("Netty KDC TCP server listening on {}", tcpFuture.channel().localAddress());
         if (udpAddress != null) {
             startUDPServer();
         }
@@ -97,9 +99,9 @@ public class NettyKdcNetwork {
         this.group = new NioEventLoopGroup();
         Bootstrap b = new Bootstrap();
         b.group(group).channel(NioDatagramChannel.class)
-                .option(ChannelOption.SO_BROADCAST, true)
                 .handler((ChannelHandler) new NettyKdcUdpServerHandler(kdcContext));
-        b.bind(udpAddress.getPort()).sync();
+        ChannelFuture udpFuture = b.bind(udpAddress).sync();
+        LOG.info("Netty KDC UDP server listening on {}", udpFuture.channel().localAddress());
     }
 
     static class KrbMessageDecoder extends LengthFieldBasedFrameDecoder {
