@@ -79,6 +79,12 @@ public class TgsRequestWithTgt extends TgsRequest {
         return ticket.getSessionKey();
     }
 
+    @Override
+    public void clearReqBody() {
+        super.clearReqBody();
+        this.apReq = null;
+    }
+
     private ApReq makeApReq() throws KrbException {
         ApReq apReq = new ApReq();
 

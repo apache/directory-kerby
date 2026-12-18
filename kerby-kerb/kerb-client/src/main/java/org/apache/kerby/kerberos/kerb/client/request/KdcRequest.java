@@ -49,6 +49,7 @@ import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +66,10 @@ public abstract class KdcRequest {
     private List<HostAddress> hostAddresses = new ArrayList<>();
     private KdcOptions kdcOptions = new KdcOptions();
     private List<EncryptionType> encryptionTypes;
+    private List<EncryptionType> allowedEncryptionTypes;
     private EncryptionType chosenEncryptionType;
+    private String etypeSalt;
+    private byte[] etypeS2kParams;
     private int chosenNonce;
     private KdcReq kdcReq;
     private KdcReqBody reqBody;
@@ -76,10 +80,14 @@ public abstract class KdcRequest {
     private byte[] outerRequestBody;
 
     private boolean isRetrying;
+    private int preauthRetryCount;
+    private int totalPreauthRetryCount;
 
     public KdcRequest(KrbContext context) {
         this.context = context;
         this.isRetrying = false;
+        this.preauthRetryCount = 0;
+        this.totalPreauthRetryCount = 0;
         this.credCache = new HashMap<>();
         this.preauthContext = context.getPreauthHandler()
                 .preparePreauthContext(this);
@@ -120,6 +128,64 @@ public abstract class KdcRequest {
 
     public boolean isRetrying() {
         return isRetrying;
+    }
+
+    public int getPreauthRetryCount() {
+        return preauthRetryCount;
+    }
+
+    public int getTotalPreauthRetryCount() {
+        return totalPreauthRetryCount;
+    }
+
+    public void incrementPreauthRetryCount() {
+        this.preauthRetryCount++;
+        this.totalPreauthRetryCount++;
+    }
+
+    public void resetEndpointPreauthRetryCount() {
+        this.preauthRetryCount = 0;
+    }
+
+    public void clearReqBody() {
+        this.reqBody = null;
+    }
+
+    public void resetForNextKdc() {
+        resetEndpointPreauthRetryCount();
+        this.encryptionTypes = new ArrayList<>(getAllowedEncryptionTypes());
+        this.chosenEncryptionType = null;
+        this.etypeSalt = null;
+        this.etypeS2kParams = null;
+        invalidateCachedKeys();
+        this.kdcReq = null;
+        clearReqBody();
+        this.kdcRep = null;
+        this.outerRequestBody = null;
+        this.preauthContext.setPreauthRequired(context.getConfig().isPreauthRequired());
+        this.preauthContext.setInputPaData(null);
+        this.preauthContext.setErrorPaData(null);
+        resetPrequthContxt();
+    }
+
+    public void invalidateCachedKeys() {
+        this.asKey = null;
+    }
+
+    public String getEtypeSalt() {
+        return etypeSalt;
+    }
+
+    public void setEtypeSalt(String etypeSalt) {
+        this.etypeSalt = etypeSalt;
+    }
+
+    public byte[] getEtypeS2kParams() {
+        return etypeS2kParams != null ? etypeS2kParams.clone() : null;
+    }
+
+    public void setEtypeS2kParams(byte[] etypeS2kParams) {
+        this.etypeS2kParams = etypeS2kParams != null ? etypeS2kParams.clone() : null;
     }
 
     public EncryptionKey getAsKey() throws KrbException {
@@ -283,6 +349,31 @@ public abstract class KdcRequest {
         return EncryptionUtil.orderEtypesByStrength(encryptionTypes);
     }
 
+    public List<EncryptionType> getAllowedEncryptionTypes() {
+        if (allowedEncryptionTypes == null) {
+            List<EncryptionType> configEtypes = context.getConfig().getEncryptionTypes();
+            List<EncryptionType> initialEtypes = getEncryptionTypes();
+            List<EncryptionType> effective = new ArrayList<>();
+            if (initialEtypes != null && configEtypes != null) {
+                for (EncryptionType etype : initialEtypes) {
+                    if (etype != null) {
+                        // Aliases share a wire value, but not an enum identity.
+                        EncryptionType canonical = EncryptionType.fromValue(etype.getValue());
+                        for (EncryptionType configEtype : configEtypes) {
+                            if (configEtype != null && configEtype.getValue() == canonical.getValue()
+                                    && !effective.contains(canonical)) {
+                                effective.add(canonical);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            allowedEncryptionTypes = Collections.unmodifiableList(effective);
+        }
+        return allowedEncryptionTypes;
+    }
+
     public void setEncryptionTypes(List<EncryptionType> encryptionTypes) {
         this.encryptionTypes = encryptionTypes;
     }
@@ -339,6 +430,7 @@ public abstract class KdcRequest {
     }
 
     protected void preauth() throws KrbException {
+        getAllowedEncryptionTypes();
         List<EncryptionType> etypes = getEncryptionTypes();
         if (etypes.isEmpty()) {
             throw new KrbException("No encryption type is configured and available");
