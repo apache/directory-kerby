@@ -356,9 +356,16 @@ public abstract class KdcRequest {
             List<EncryptionType> effective = new ArrayList<>();
             if (initialEtypes != null && configEtypes != null) {
                 for (EncryptionType etype : initialEtypes) {
-                    if (etype != null && configEtypes.contains(etype)
-                            && !effective.contains(etype)) {
-                        effective.add(etype);
+                    if (etype != null) {
+                        // Aliases share a wire value, but not an enum identity.
+                        EncryptionType canonical = EncryptionType.fromValue(etype.getValue());
+                        for (EncryptionType configEtype : configEtypes) {
+                            if (configEtype != null && configEtype.getValue() == canonical.getValue()
+                                    && !effective.contains(canonical)) {
+                                effective.add(canonical);
+                                break;
+                            }
+                        }
                     }
                 }
             }

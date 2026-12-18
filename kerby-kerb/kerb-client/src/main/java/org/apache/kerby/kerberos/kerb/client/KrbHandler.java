@@ -163,6 +163,9 @@ public abstract class KrbHandler {
                             if (info2Entries != null) {
                                 for (EtypeInfo2Entry info2Entry : info2Entries) {
                                     EncryptionType etype = info2Entry.getEtype();
+                                    if (etype != null) {
+                                        etype = EncryptionType.fromValue(etype.getValue());
+                                    }
                                     if (etype != null && permittedEtypes.contains(etype)
                                             && !encryptionTypes.contains(etype)) {
                                         encryptionTypes.add(etype);
