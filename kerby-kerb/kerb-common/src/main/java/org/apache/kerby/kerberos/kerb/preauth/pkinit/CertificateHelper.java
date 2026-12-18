@@ -51,7 +51,17 @@ public class CertificateHelper {
             res = CertificateHelper.class.getClassLoader().getResourceAsStream(filename);
         }
         
-        return loadCerts(res);
+        try {
+            return loadCerts(res);
+        } finally {
+            if (res != null) {
+                try {
+                    res.close();
+                } catch (IOException e) {
+                    LOG.error("Failed to close cert stream. " + e);
+                }
+            }
+        }
     }
 
     public static List<Certificate> loadCerts(InputStream inputStream) throws KrbException {
@@ -66,3 +76,4 @@ public class CertificateHelper {
         }
     }
 }
+
