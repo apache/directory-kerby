@@ -89,8 +89,9 @@ public final class IOUtil {
         }
         byte[] buf = new byte[(int) len];
 
-        InputStream is = Files.newInputStream(file.toPath());
-        readInputStream(is, buf);
+        try (InputStream is = Files.newInputStream(file.toPath())) {
+            readInputStream(is, buf);
+        }
 
         return Utf8.toString(buf);
     }
@@ -110,3 +111,4 @@ public final class IOUtil {
         }
     }
 }
+
