@@ -60,20 +60,44 @@ public class BasicConstraints extends Asn1SequenceType {
         super(fieldInfos);
     }
 
+    /**
+     * Whether the certificate subject is a CA. The cA field is BOOLEAN
+     * DEFAULT FALSE, so an absent field (the normal DER encoding for
+     * end-entity certificates) means false.
+     *
+     * @return true if the cA field is present and true
+     */
     public boolean isCA() {
-        return false;
+        Asn1Boolean ca = getFieldAs(BasicConstraintsField.CA, Asn1Boolean.class);
+        return ca != null && Boolean.TRUE.equals(ca.getValue());
     }
 
+    /**
+     * Same as {@link #isCA()}.
+     *
+     * @return true if the cA field is present and true
+     */
     public boolean getCA() {
-        return getFieldAs(BasicConstraintsField.CA, Asn1Boolean.class).getValue();
+        return isCA();
+    }
+
+    public void setCA(boolean isCA) {
+        // DER forbids encoding the DEFAULT value, so false is omitted.
+        setFieldAs(BasicConstraintsField.CA, isCA ? new Asn1Boolean(true) : null);
     }
 
     public void setCA(Asn1Boolean isCA) {
-        setFieldAs(BasicConstraintsField.CA, isCA);
+        setCA(isCA != null && Boolean.TRUE.equals(isCA.getValue()));
     }
 
+    /**
+     * Get the pathLenConstraint, an OPTIONAL field.
+     *
+     * @return the constraint, or null if absent (no limit)
+     */
     public BigInteger getPathLenConstraint() {
-        return getFieldAs(BasicConstraintsField.PATH_LEN_CONSTRAINT, Asn1Integer.class).getValue();
+        Asn1Integer pathLen = getFieldAs(BasicConstraintsField.PATH_LEN_CONSTRAINT, Asn1Integer.class);
+        return pathLen != null ? pathLen.getValue() : null;
     }
 
     public void setPathLenConstraint(Asn1Integer pathLenConstraint) {
