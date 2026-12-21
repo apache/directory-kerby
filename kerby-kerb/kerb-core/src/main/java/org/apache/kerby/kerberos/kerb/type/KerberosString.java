@@ -21,9 +21,11 @@ package org.apache.kerby.kerberos.kerb.type;
 
 import org.apache.kerby.asn1.type.Asn1GeneralString;
 
+import java.io.IOException;
+
 /**
  * The Kerberos String, as defined in RFC 4120. It restricts the set of chars that
- * can be used to [0x00..0x7F]
+ * can be used to printable ASCII [0x20..0x7E]
  * 
  * <pre>
  * KerberosString  ::= GeneralString -- (IA5String)
@@ -46,14 +48,48 @@ public class KerberosString extends Asn1GeneralString {
      */
     public KerberosString(String value) {
         super(value);
-        
-        // Check that the value is valid
+
+        String error = checkValue(value);
+        if (error != null) {
+            throw new IllegalArgumentException(error + ": " + value);
+        }
+    }
+
+    /**
+     * Rejects control characters in a decoded value. They are never valid in
+     * Kerberos names, realms or salts, and would otherwise reach logs and
+     * backends (e.g. CR/LF log injection from an unauthenticated request).
+     * Non-ASCII bytes are already replaced with U+FFFD by the US-ASCII decoder.
+     */
+    @Override
+    protected void toValue() throws IOException {
+        super.toValue();
+        String value = getValue();
         if (value != null) {
-            for (char c:value.toCharArray()) {
-                if ((c & 0xFF80) != 0x0000) {
-                    throw new IllegalArgumentException("The value contains non ASCII chars " + value);
+            for (int i = 0; i < value.length(); i++) {
+                if (isControl(value.charAt(i))) {
+                    throw new IOException("KerberosString contains control chars");
                 }
             }
         }
+    }
+
+    private static String checkValue(String value) {
+        if (value != null) {
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if ((c & 0xFF80) != 0x0000) {
+                    return "The value contains non ASCII chars";
+                }
+                if (isControl(c)) {
+                    return "The value contains control chars";
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isControl(char c) {
+        return c < 0x20 || c == 0x7F;
     }
 }

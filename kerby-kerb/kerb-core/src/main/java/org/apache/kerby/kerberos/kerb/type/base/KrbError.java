@@ -22,10 +22,10 @@ package org.apache.kerby.kerberos.kerb.type.base;
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.type.Asn1GeneralString;
 import org.apache.kerby.asn1.type.Asn1Integer;
 import org.apache.kerby.asn1.type.Asn1OctetString;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
-import org.apache.kerby.kerberos.kerb.type.KerberosString;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 
 /**
@@ -84,7 +84,7 @@ public class KrbError extends KrbMessage {
             new ExplicitField(KrbErrorField.CNAME, PrincipalName.class),
             new ExplicitField(KrbErrorField.REALM, Realm.class),
             new ExplicitField(KrbErrorField.SNAME, PrincipalName.class),
-            new ExplicitField(KrbErrorField.ETEXT, KerberosString.class),
+            new ExplicitField(KrbErrorField.ETEXT, Asn1GeneralString.class),
             new ExplicitField(KrbErrorField.EDATA, Asn1OctetString.class)
     };
 
@@ -168,8 +168,27 @@ public class KrbError extends KrbMessage {
         return getFieldAsString(KrbErrorField.ETEXT);
     }
 
+    /**
+     * Set the e-text. It is free text (often an exception message), so
+     * anything outside printable ASCII is replaced with '?' rather than
+     * rejected: building the error must not fail.
+     *
+     * @param text The e-text
+     */
     public void setEtext(String text) {
-        setFieldAs(KrbErrorField.ETEXT, new KerberosString(text));
+        setFieldAs(KrbErrorField.ETEXT, new Asn1GeneralString(toPrintableAscii(text)));
+    }
+
+    private static String toPrintableAscii(String text) {
+        if (text == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            sb.append(c >= 0x20 && c < 0x7F ? c : '?');
+        }
+        return sb.toString();
     }
 
     public byte[] getEdata() {
