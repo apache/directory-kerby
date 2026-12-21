@@ -78,19 +78,19 @@ public class IssuingDistributionPoint extends Asn1SequenceType {
     }
 
     public boolean getOnlyContainsUserCerts() {
-        return getFieldAs(IDPointField.ONLY_CONTAINS_USER_CERTS, Asn1Boolean.class).getValue();
+        return getDefaultFalse(IDPointField.ONLY_CONTAINS_USER_CERTS);
     }
 
     public void setOnlyContainsUserCerts(boolean onlyContainsUserCerts) {
-        setFieldAs(IDPointField.ONLY_CONTAINS_USER_CERTS, new Asn1Boolean(onlyContainsUserCerts));
+        setDefaultFalse(IDPointField.ONLY_CONTAINS_USER_CERTS, onlyContainsUserCerts);
     }
 
     public boolean getOnlyContainsCACerts() {
-        return getFieldAs(IDPointField.ONLY_CONTAINS_CA_CERTS, Asn1Boolean.class).getValue();
+        return getDefaultFalse(IDPointField.ONLY_CONTAINS_CA_CERTS);
     }
 
     public void setOnlyContainsCaCerts(boolean onlyContainsCaCerts) {
-        setFieldAs(IDPointField.ONLY_CONTAINS_CA_CERTS, new Asn1Boolean(onlyContainsCaCerts));
+        setDefaultFalse(IDPointField.ONLY_CONTAINS_CA_CERTS, onlyContainsCaCerts);
     }
 
     public ReasonFlags getOnlySomeReasons() {
@@ -102,18 +102,28 @@ public class IssuingDistributionPoint extends Asn1SequenceType {
     }
 
     public boolean getIndirectCRL() {
-        return getFieldAs(IDPointField.INDIRECT_CRL, Asn1Boolean.class).getValue();
+        return getDefaultFalse(IDPointField.INDIRECT_CRL);
     }
 
     public void setIndirectCrl(boolean indirectCrl) {
-        setFieldAs(IDPointField.INDIRECT_CRL, new Asn1Boolean(indirectCrl));
+        setDefaultFalse(IDPointField.INDIRECT_CRL, indirectCrl);
     }
 
     public boolean getOnlyContainsAttributeCerts() {
-        return getFieldAs(IDPointField.ONLY_CONTAINS_ATTRIBUTE_CERTS, Asn1Boolean.class).getValue();
+        return getDefaultFalse(IDPointField.ONLY_CONTAINS_ATTRIBUTE_CERTS);
     }
 
     public void setOnlyContainsAttributeCerts(boolean onlyContainsAttributeCerts) {
-        setFieldAs(IDPointField.ONLY_CONTAINS_ATTRIBUTE_CERTS, new Asn1Boolean(onlyContainsAttributeCerts));
+        setDefaultFalse(IDPointField.ONLY_CONTAINS_ATTRIBUTE_CERTS, onlyContainsAttributeCerts);
+    }
+
+    // BOOLEAN DEFAULT FALSE: absent means false, and DER requires false to be omitted.
+    private boolean getDefaultFalse(EnumType field) {
+        Asn1Boolean value = getFieldAs(field, Asn1Boolean.class);
+        return value != null && Boolean.TRUE.equals(value.getValue());
+    }
+
+    private void setDefaultFalse(EnumType field, boolean value) {
+        setFieldAs(field, value ? new Asn1Boolean(true) : null);
     }
 }

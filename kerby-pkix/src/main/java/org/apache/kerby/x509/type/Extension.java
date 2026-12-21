@@ -73,11 +73,11 @@ public class Extension extends Asn1SequenceType {
     }
 
     public boolean getCritical() {
-        return getFieldAs(ExtensionField.CRITICAL, Asn1Boolean.class).getValue();
+        return getDefaultFalse(ExtensionField.CRITICAL);
     }
 
     public void setCritical(boolean critical) {
-        setFieldAs(ExtensionField.CRITICAL, new Asn1Boolean(critical));
+        setDefaultFalse(ExtensionField.CRITICAL, critical);
     }
 
     public byte[] getExtnValue() {
@@ -86,5 +86,15 @@ public class Extension extends Asn1SequenceType {
 
     public void setExtnValue(byte[] value) {
         setFieldAsOctets(ExtensionField.EXTN_VALUE, value);
+    }
+
+    // BOOLEAN DEFAULT FALSE: absent means false, and DER requires false to be omitted.
+    private boolean getDefaultFalse(EnumType field) {
+        Asn1Boolean value = getFieldAs(field, Asn1Boolean.class);
+        return value != null && Boolean.TRUE.equals(value.getValue());
+    }
+
+    private void setDefaultFalse(EnumType field, boolean value) {
+        setFieldAs(field, value ? new Asn1Boolean(true) : null);
     }
 }
