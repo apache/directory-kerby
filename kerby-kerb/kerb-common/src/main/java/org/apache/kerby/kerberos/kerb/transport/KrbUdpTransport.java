@@ -33,16 +33,39 @@ public class KrbUdpTransport
     private DatagramChannel channel;
     private InetSocketAddress remoteAddress;
     private ByteBuffer recvBuffer;
+    // Whether this transport opened the channel and so must close it.
+    private final boolean ownChannel;
 
     public KrbUdpTransport(InetSocketAddress remoteAddress) throws IOException {
         this.remoteAddress = remoteAddress;
+        this.ownChannel = true;
 
         DatagramChannel tmpChannel = DatagramChannel.open();
-        tmpChannel.configureBlocking(true);
-        tmpChannel.connect(remoteAddress);
+        try {
+            tmpChannel.configureBlocking(true);
+            tmpChannel.connect(remoteAddress);
+        } catch (IOException | RuntimeException e) {
+            closeQuietly(tmpChannel);
+            throw e;
+        }
         setChannel(tmpChannel);
 
         recvBuffer = ByteBuffer.allocate(65507);
+    }
+
+    /**
+     * Create a transport that uses an existing channel owned by someone
+     * else, such as a server's shared listening channel. The channel is not
+     * closed by {@link #release()}. Subclasses using this constructor must
+     * override {@link #receiveMessage()}.
+     *
+     * @param channel the shared channel
+     * @param remoteAddress the remote peer
+     */
+    protected KrbUdpTransport(DatagramChannel channel, InetSocketAddress remoteAddress) {
+        this.remoteAddress = remoteAddress;
+        this.ownChannel = false;
+        setChannel(channel);
     }
 
     protected void setChannel(DatagramChannel channel) {
@@ -74,10 +97,18 @@ public class KrbUdpTransport
 
     @Override
     public void release() {
-        try {
-            channel.disconnect();
-        } catch (IOException e) { //NOPMD
-            // System.err.println(e); //NOOP
+        if (ownChannel) {
+            closeQuietly(channel);
+        }
+    }
+
+    private static void closeQuietly(DatagramChannel ch) {
+        if (ch != null) {
+            try {
+                ch.close();
+            } catch (IOException e) { //NOPMD
+                // Ignore close failure during cleanup
+            }
         }
     }
 }

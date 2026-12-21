@@ -26,13 +26,9 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
-import java.nio.channels.ClosedChannelException;
 import java.nio.channels.DatagramChannel;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * A combined and mixed network server handling UDP and TCP.
@@ -43,12 +39,14 @@ public abstract class KdcNetwork {
     protected static final int MAX_MESSAGE_SIZE = 65507;
     private static final int KDC_TCP_TRANSPORT_TIMEOUT = 3 * 1000;
     private static final int KDC_TCP_SERVER_TIMEOUT = 100;
+    // Upper bound on datagrams handled per loop pass, so UDP is not limited
+    // to one datagram per TCP accept timeout and TCP is not starved by UDP.
+    private static final int MAX_UDP_MESSAGES_PER_PASS = 256;
+    private static final long IO_ERROR_BACKOFF_MS = 50L;
     private TransportPair tpair;
     private boolean isStopped;
     private ServerSocket tcpServer;
     private DatagramChannel udpServer;
-    private Map<InetSocketAddress, KdcUdpTransport> transports =
-            new HashMap<>();
     private ByteBuffer recvBuffer;
 
     public synchronized void init() {
@@ -83,37 +81,51 @@ public abstract class KdcNetwork {
 
     //CHECKSTYLE:OFF
     private void run() {
-        while (true) {
-            synchronized (this) {
-                if (isStopped) {
-                    break;
-                }
-            }
-
+        while (!isStopped()) {
             if (tpair.tcpAddress != null) {
                 try {
                     checkAndAccept();
-                } catch (SocketTimeoutException | ClosedChannelException | SocketException e) { //NOPMD
+                } catch (SocketTimeoutException e) { //NOPMD
                     //NOOP as normal
-                } catch (IOException e) {
-                    throw new RuntimeException("Error occurred while checking tcp connections", e);
+                } catch (IOException | RuntimeException e) {
+                    if (isStopped()) {
+                        break;
+                    }
+                    LOG.warn("Error occurred while checking tcp connections", e);
+                    backoffAfterError();
                 }
             }
 
             if (tpair.udpAddress != null) {
                 try {
-                    checkUdpMessage();
-                } catch (SocketTimeoutException | ClosedChannelException | SocketException e) { //NOPMD
-                    //NOOP as normal
-                } catch (IOException e) {
-                    throw new RuntimeException("Error occurred while checking udp connections", e);
+                    int count = 0;
+                    while (count < MAX_UDP_MESSAGES_PER_PASS && checkUdpMessage()) {
+                        count++;
+                    }
+                } catch (IOException | RuntimeException e) {
+                    if (isStopped()) {
+                        break;
+                    }
+                    LOG.warn("Error occurred while checking udp messages", e);
+                    backoffAfterError();
                 }
             }
         }
     }
     //CHECKSTYLE:ON
 
+    private void backoffAfterError() {
+        try {
+            Thread.sleep(IO_ERROR_BACKOFF_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     public synchronized void stop() {
+        // Mark as stopped first so errors caused by closing the listeners
+        // are not reported as failures by the network thread.
+        isStopped = true;
         try {
             if (tcpServer != null) {
                 tcpServer.close();
@@ -125,8 +137,6 @@ public abstract class KdcNetwork {
         } catch (IOException e) {
             LOG.warn("KDC network stopping error " + e);
         }
-
-        isStopped = true;
     }
 
     private void checkAndAccept() throws IOException {
@@ -142,24 +152,32 @@ public abstract class KdcNetwork {
         }
     }
 
-    private void checkUdpMessage() throws IOException {
+    /**
+     * Receive at most one UDP datagram and dispatch it.
+     *
+     * @return true if a datagram was received, false if none was pending
+     */
+    private boolean checkUdpMessage() throws IOException {
         if (!udpServer.isOpen()) {
-            return;
+            return false;
         }
 
         InetSocketAddress fromAddress = (InetSocketAddress) udpServer.receive(recvBuffer);
-        if (fromAddress != null) {
-            recvBuffer.flip();
-            KdcUdpTransport transport = transports.get(fromAddress);
-            if (transport == null) {
-                transport = new KdcUdpTransport(udpServer, fromAddress);
-                transport.onRecvMessage(recvBuffer);
-                onNewTransport(transport);
-            } else {
-                transport.onRecvMessage(recvBuffer);
-            }
-            recvBuffer = ByteBuffer.allocate(MAX_MESSAGE_SIZE);
+        if (fromAddress == null) {
+            return false;
         }
+
+        recvBuffer.flip();
+        ByteBuffer message = recvBuffer;
+        recvBuffer = ByteBuffer.allocate(MAX_MESSAGE_SIZE);
+
+        // Each datagram is a self-contained request, so it gets its own
+        // transport. The transport borrows the shared server channel and
+        // does not open a socket of its own.
+        KdcUdpTransport transport = new KdcUdpTransport(udpServer, fromAddress);
+        transport.onRecvMessage(message);
+        onNewTransport(transport);
+        return true;
     }
 
     public boolean isStopped() {
