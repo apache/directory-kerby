@@ -34,8 +34,7 @@ public class KdcUdpTransport extends KrbUdpTransport {
     private BlockingQueue<ByteBuffer> bufferQueue = new ArrayBlockingQueue<>(2);
 
     public KdcUdpTransport(DatagramChannel channel, InetSocketAddress remoteAddress) throws IOException {
-        super(remoteAddress);
-        setChannel(channel);
+        super(channel, remoteAddress);
     }
 
     @Override
@@ -52,7 +51,8 @@ public class KdcUdpTransport extends KrbUdpTransport {
 
     protected synchronized void onRecvMessage(ByteBuffer message) {
         if (message != null) {
-            bufferQueue.add(message);
+            // Drop rather than throw if the queue is full
+            bufferQueue.offer(message);
         }
     }
 }
