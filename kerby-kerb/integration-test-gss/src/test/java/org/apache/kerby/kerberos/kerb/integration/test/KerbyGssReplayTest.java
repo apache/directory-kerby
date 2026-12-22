@@ -78,7 +78,7 @@ public class KerbyGssReplayTest extends LoginTestBase {
         }
     }
 
-    private GSSContext createInitiator() throws Exception {
+    private GSSContext createInitiator(final boolean sequenceDet) throws Exception {
         return as(clientSubject, () -> {
             GSSName clientName = manager.createName(getClientPrincipal(), GSSName.NT_USER_NAME);
             GSSName serverName = manager.createName(getServerPrincipal(), GSSName.NT_USER_NAME);
@@ -89,6 +89,7 @@ public class KerbyGssReplayTest extends LoginTestBase {
             context.requestMutualAuth(true);
             context.requestConf(true);
             context.requestInteg(true);
+            context.requestSequenceDet(sequenceDet);
             return context;
         });
     }
@@ -124,7 +125,7 @@ public class KerbyGssReplayTest extends LoginTestBase {
 
     @Test
     public void testReplayedApReqIsRejected() throws Exception {
-        GSSContext initiator = createInitiator();
+        GSSContext initiator = createInitiator(true);
         byte[] apReq = establish(initiator, createAcceptor());
 
         // Sending the same AP-REQ to a new acceptor context must fail
@@ -134,6 +135,16 @@ public class KerbyGssReplayTest extends LoginTestBase {
         assertThat(replayAcceptor.isEstablished()).isFalse();
 
         // A fresh AP-REQ from the same client is still accepted
-        establish(createInitiator(), createAcceptor());
+        establish(createInitiator(true), createAcceptor());
+    }
+
+    @Test
+    public void testSequenceDetectionCanBeDisabled() throws Exception {
+        GSSContext initiator = createInitiator(false);
+        GSSContext acceptor = createAcceptor();
+        establish(initiator, acceptor);
+
+        assertThat(initiator.getSequenceDetState()).isFalse();
+        assertThat(initiator.getReplayDetState()).isTrue();
     }
 }

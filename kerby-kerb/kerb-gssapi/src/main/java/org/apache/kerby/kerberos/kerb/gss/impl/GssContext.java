@@ -150,7 +150,7 @@ public class GssContext implements GSSContextSpi {
 
     public void requestSequenceDet(boolean state) throws GSSException {
         if (ctxState == STATE_NONE && isInitiator()) {
-            replayDet = state;
+            sequenceDet = state;
         }
     }
 
@@ -195,7 +195,7 @@ public class GssContext implements GSSContextSpi {
     }
 
     public boolean getReplayDetState() {
-        return replayDet || sequenceDet;
+        return replayDet;
     }
 
     public boolean getSequenceDetState() {
