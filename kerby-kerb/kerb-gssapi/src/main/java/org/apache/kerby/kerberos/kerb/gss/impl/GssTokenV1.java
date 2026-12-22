@@ -126,6 +126,14 @@ abstract class GssTokenV1 extends GssTokenBase {
         return TOKEN_HEADER_COMM_SIZE + TOKEN_HEADER_SEQ_SIZE + checkSumSize;
     }
 
+    /**
+     * @return the sequence number of a token received from the peer
+     */
+    int getReceivedSequenceNumber() {
+        // Decoded the same way encryptSequenceNumber() encodes it
+        return BytesUtil.bytes2int(plainSequenceBytes, 0, encryptor.isArcFourHmac());
+    }
+
     protected byte[] getPlainSequenceBytes() {
         byte[] ret = new byte[4];
         ret[0] = plainSequenceBytes[0];

@@ -150,6 +150,13 @@ public class ApRequestTest {
     }
 
     @Test
+    public void testAuthenticatorHasSequenceNumber() throws Exception {
+        ApReq apReq = createApReq(new TicketFlags());
+        int seqNumber = apReq.getAuthenticator().getSeqNumber();
+        assertThat(seqNumber).isBetween(0, 0x3FFFFFFF);
+    }
+
+    @Test
     public void testExpiredCacheEntryIsReplaced() {
         ApReplayCache cache = new ApReplayCache();
         byte[] authenticator = new byte[] {1, 2, 3};

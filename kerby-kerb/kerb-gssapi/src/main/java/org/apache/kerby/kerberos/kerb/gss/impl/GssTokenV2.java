@@ -265,9 +265,42 @@ abstract class GssTokenV2 extends GssTokenBase {
             }
 
             prop.setQOP(0);
-            sequenceNumber = (int) BytesUtil.bytes2long(header, 0, true);
+            // SND_SEQ is the 64-bit field at bytes 8..15; only the low 32 bits are used
+            sequenceNumber = (int) BytesUtil.bytes2long(header, 8, true);
         } catch (IOException e) {
             throw new GSSException(GSSException.FAILURE, -1, "Phrase token header failed");
+        }
+    }
+
+    /**
+     * @return the sequence number of a token received from the peer
+     */
+    int getReceivedSequenceNumber() {
+        return sequenceNumber;
+    }
+
+    /**
+     * Check the copy of the token header that a sealed Wrap token carries at
+     * the end of its encrypted data against the header received in the clear
+     * (RFC 4121 section 4.2.4). This is what protects the clear header, and
+     * so the sequence number, of a sealed token from modification. The RRC
+     * field is not compared, as it is zero in the encrypted copy.
+     *
+     * @param plainText the decrypted token data
+     * @throws GSSException if the headers do not match
+     */
+    protected void checkSealedHeader(byte[] plainText) throws GSSException {
+        if (plainText.length < TOKEN_HEADER_SIZE) {
+            throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid token length");
+        }
+        int start = plainText.length - TOKEN_HEADER_SIZE;
+        for (int i = 0; i < TOKEN_HEADER_SIZE; i++) {
+            if (i == OFFSET_RRC || i == OFFSET_RRC + 1) {
+                continue;
+            }
+            if (plainText[start + i] != header[i]) {
+                throw new GSSException(GSSException.BAD_MIC, -1, "Corrupt token header");
+            }
         }
     }
 
