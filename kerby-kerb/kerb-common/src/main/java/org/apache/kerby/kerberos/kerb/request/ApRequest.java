@@ -44,6 +44,10 @@ import java.util.EnumSet;
  * The client principal and sgt ticket are needed to create ApReq message.
  */
 public class ApRequest {
+    /**
+     * The clock skew used when a caller does not give a positive one.
+     */
+    public static final long DEFAULT_TIME_SKEW = 5 * 60 * 1000L;
 
     private PrincipalName clientPrincipal;
     private SgtTicket sgtTicket;
@@ -123,6 +127,10 @@ public class ApRequest {
                 encKey, KeyUsage.KDC_REP_TICKET, EncTicketPart.class);
         ticket.setEncPart(encPart);
 
+        if (encPart.getFlags() != null && encPart.getFlags().isInvalid()) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_NYV);
+        }
+
         unsealAuthenticator(encPart.getKey(), apReq);
 
         Authenticator authenticator = apReq.getAuthenticator();
@@ -135,11 +143,36 @@ public class ApRequest {
     }
 
     /*
-     * Validate the ApReq with channel binding and time
+     * Validate the ApReq with channel binding, time and replay checks, using
+     * the JVM-wide replay cache.
      */
     public static void validate(EncryptionKey encKey, ApReq apReq,
                                 InetAddress initiator,
                                 long timeSkew) throws KrbException {
+        validate(encKey, apReq, initiator, timeSkew, ApReplayCache.getDefault());
+    }
+
+    /**
+     * Validate the ApReq with channel binding, time and replay checks.
+     *
+     * @param encKey the service key
+     * @param apReq the AP-REQ to validate
+     * @param initiator the initiator address to check against the ticket, or null
+     * @param timeSkew the allowed clock skew in milliseconds; a value of zero or
+     *                 less means {@link #DEFAULT_TIME_SKEW}
+     * @param replayCache the cache used to detect replayed authenticators
+     * @throws KrbException if the AP-REQ is not valid
+     */
+    public static void validate(EncryptionKey encKey, ApReq apReq,
+                                InetAddress initiator, long timeSkew,
+                                ApReplayCache replayCache) throws KrbException {
+        if (replayCache == null) {
+            throw new IllegalArgumentException("A replay cache is required");
+        }
+        if (timeSkew <= 0) {
+            timeSkew = DEFAULT_TIME_SKEW;
+        }
+
         validate(encKey, apReq);
         Ticket ticket = apReq.getTicket();
         EncTicketPart tktEncPart = ticket.getEncPart();
@@ -151,20 +184,26 @@ public class ApRequest {
             }
         }
 
-        if (timeSkew != 0) {
-            if (!authenticator.getCtime().isInClockSkew(timeSkew)) {
-                throw new KrbException(KrbErrorCode.KRB_AP_ERR_SKEW);
-            }
+        KerberosTime ctime = authenticator.getCtime();
+        if (ctime == null || !ctime.isInClockSkew(timeSkew)) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_SKEW);
+        }
 
-            KerberosTime now = KerberosTime.now();
-            KerberosTime startTime = tktEncPart.getStartTime();
-            if (startTime != null && !startTime.lessThanWithSkew(now, timeSkew)) {
-                throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_NYV);
-            }
+        KerberosTime now = KerberosTime.now();
+        KerberosTime startTime = tktEncPart.getStartTime();
+        if (startTime != null && !startTime.lessThanWithSkew(now, timeSkew)) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_NYV);
+        }
 
-            if (tktEncPart.getEndTime().lessThanWithSkew(now, timeSkew)) {
-                throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_EXPIRED);
-            }
+        if (tktEncPart.getEndTime().lessThanWithSkew(now, timeSkew)) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_EXPIRED);
+        }
+
+        // Only record authenticators that passed every other check, and keep
+        // each one until it falls outside the clock skew window.
+        byte[] cipher = apReq.getEncryptedAuthenticator().getCipher();
+        if (!replayCache.checkAndRecord(cipher, ctime.getTime() + timeSkew)) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_REPEAT);
         }
     }
 
