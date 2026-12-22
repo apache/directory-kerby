@@ -80,7 +80,10 @@ public class ApResponse {
         encAPRepPart.setSubkey(auth.getSubKey());
         encAPRepPart.setSeqNumber(0);
         apRep.setEncRepPart(encAPRepPart);
-        EncryptedData encPart = EncryptionUtil.seal(encAPRepPart, auth.getSubKey(), KeyUsage.AP_REP_ENCPART);
+        // RFC 4120 section 5.5.2: this is encrypted in the session key of the
+        // ticket, not in the subkey from the authenticator.
+        EncryptionKey sessionKey = apReq.getTicket().getEncPart().getKey();
+        EncryptedData encPart = EncryptionUtil.seal(encAPRepPart, sessionKey, KeyUsage.AP_REP_ENCPART);
         apRep.setEncryptedEncPart(encPart);
 
         return apRep;
