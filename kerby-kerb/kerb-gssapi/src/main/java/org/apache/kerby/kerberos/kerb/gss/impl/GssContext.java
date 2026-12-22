@@ -470,9 +470,13 @@ public class GssContext implements GSSContextSpi {
             setSessionKey(ssKey, SESSION_KEY);
         }
 
-        // initial seqNumber
-        int seqNumber = auth.getSeqNumber();
-        setMySequenceNumber(seqNumber);
+        // The initiator's tokens start at the sequence number in its
+        // authenticator (absent is treated as 0). Ours start at the one sent
+        // in the AP-REP.
+        int peerSeqNumber = auth.getSeqNumber();
+        setPeerSequenceNumber(peerSeqNumber == -1 ? 0 : peerSeqNumber);
+        int mySeqNumber = apRep.getEncRepPart().getSeqNumber();
+        setMySequenceNumber(mySeqNumber == -1 ? 0 : mySeqNumber);
         // initial authtime, tktflags, authdata,
         setAuthTime(apReqTicketEncPart.getAuthTime().toString());
         setTicketFlags(apReqTicketEncPart.getFlags());
@@ -549,9 +553,11 @@ public class GssContext implements GSSContextSpi {
         if (gssEncryptor.isV2()) {
             WrapTokenV2 token = new WrapTokenV2(this, msgProp, is);
             token.unwrap(os);
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         } else {
             WrapTokenV1 token = new WrapTokenV1(this, msgProp, is);
             token.unwrap(os);
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         }
     }
 
@@ -565,9 +571,11 @@ public class GssContext implements GSSContextSpi {
         if (gssEncryptor.isV2()) {
             WrapTokenV2 token = new WrapTokenV2(this, msgProp, inBuf, offset, len);
             ret = token.unwrap();
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         } else {
             WrapTokenV1 token = new WrapTokenV1(this, msgProp, inBuf, offset, len);
             ret = token.unwrap();
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         }
         return ret;
     }
@@ -640,9 +648,11 @@ public class GssContext implements GSSContextSpi {
         if (gssEncryptor.isV2()) {
             MicTokenV2 token = new MicTokenV2(this, msgProp, inTok, tokOffset, tokLen);
             token.verify(inMsg, msgOffset, msgLen);
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         } else {
             MicTokenV1 token = new MicTokenV1(this, msgProp, inTok, tokOffset, tokLen);
             token.verify(inMsg, msgOffset, msgLen);
+            checkPeerSequenceNumber(token.getReceivedSequenceNumber(), msgProp);
         }
     }
 
@@ -736,7 +746,7 @@ public class GssContext implements GSSContextSpi {
 
 
     private int mySequenceNumber;
-    private int peerSequenceNumber;
+    private SequenceTracker peerSequenceTracker;
     private Object mySequenceNumberLock;
     private Object peerSequenceNumberLock;
 
@@ -754,14 +764,33 @@ public class GssContext implements GSSContextSpi {
 
     public void setPeerSequenceNumber(int sequenceNumber) {
         synchronized (peerSequenceNumberLock) {
-            peerSequenceNumber = sequenceNumber;
+            peerSequenceTracker = new SequenceTracker(sequenceNumber);
         }
     }
 
-    public int incPeerSequenceNumber() {
-        synchronized (peerSequenceNumberLock) {
-            return peerSequenceNumber++;
+    /**
+     * Check the sequence number of a verified token from the peer and report
+     * duplicate, old, out-of-order and missing tokens through the
+     * supplementary status of the MessageProp, as RFC 2743 describes.
+     */
+    private void checkPeerSequenceNumber(int sequenceNumber, MessageProp msgProp) {
+        if (msgProp == null || !replayDet && !sequenceDet) {
+            return;
         }
+        SequenceTracker tracker;
+        synchronized (peerSequenceNumberLock) {
+            tracker = peerSequenceTracker;
+        }
+        if (tracker == null) {
+            return;
+        }
+
+        SequenceTracker.Status status = tracker.check(sequenceNumber);
+        boolean duplicate = status == SequenceTracker.Status.DUPLICATE;
+        boolean old = status == SequenceTracker.Status.OLD;
+        boolean unsequenced = sequenceDet && status == SequenceTracker.Status.UNSEQUENCED;
+        boolean gap = sequenceDet && status == SequenceTracker.Status.GAP;
+        msgProp.setSupplementaryStates(duplicate, old, unsequenced, gap, 0, null);
     }
 
     public GssEncryptor getGssEncryptor() {

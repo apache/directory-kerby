@@ -37,6 +37,7 @@ import org.apache.kerby.kerberos.kerb.type.ticket.SgtTicket;
 import org.apache.kerby.kerberos.kerb.type.ticket.Ticket;
 
 import java.net.InetAddress;
+import java.security.SecureRandom;
 import java.util.EnumSet;
 
 /**
@@ -48,6 +49,8 @@ public class ApRequest {
      * The clock skew used when a caller does not give a positive one.
      */
     public static final long DEFAULT_TIME_SKEW = 5 * 60 * 1000L;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private PrincipalName clientPrincipal;
     private SgtTicket sgtTicket;
@@ -107,6 +110,8 @@ public class ApRequest {
         millis -= millis % 1000;
         authenticator.setCtime(new KerberosTime(millis));
         authenticator.setCusec(usec);
+        // Random initial sequence number, as recommended by RFC 4121
+        authenticator.setSeqNumber(RANDOM.nextInt() & 0x3FFFFFFF);
         if (flags.contains(ApOption.USE_SESSION_KEY)) {
             authenticator.setSubKey(sgtTicket.getSessionKey());
         }

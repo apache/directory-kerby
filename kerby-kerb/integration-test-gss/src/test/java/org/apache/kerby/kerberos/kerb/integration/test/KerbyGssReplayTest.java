@@ -26,12 +26,14 @@ import org.ietf.jgss.GSSCredential;
 import org.ietf.jgss.GSSException;
 import org.ietf.jgss.GSSManager;
 import org.ietf.jgss.GSSName;
+import org.ietf.jgss.MessageProp;
 import org.ietf.jgss.Oid;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.security.auth.Subject;
+import java.nio.charset.StandardCharsets;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
 import java.security.Security;
@@ -40,7 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Checks that the Kerby GSS-API mechanism detects replayed AP-REQ tokens.
+ * Checks that the Kerby GSS-API mechanism detects replayed AP-REQ tokens and
+ * reports replayed and out-of-sequence per-message tokens.
  */
 public class KerbyGssReplayTest extends LoginTestBase {
     private static final String KRB5_OID = "1.2.840.113554.1.2.2";
@@ -123,6 +126,23 @@ public class KerbyGssReplayTest extends LoginTestBase {
         return apReq;
     }
 
+    private static byte[] wrap(GSSContext context, String message) throws GSSException {
+        byte[] data = message.getBytes(StandardCharsets.UTF_8);
+        return context.wrap(data, 0, data.length, new MessageProp(0, true));
+    }
+
+    private static String unwrap(GSSContext context, byte[] token, MessageProp prop) throws GSSException {
+        return new String(context.unwrap(token, 0, token.length, prop), StandardCharsets.UTF_8);
+    }
+
+    private static void assertStates(MessageProp prop, boolean duplicate, boolean old,
+                                     boolean unsequenced, boolean gap) {
+        assertThat(prop.isDuplicateToken()).as("duplicate").isEqualTo(duplicate);
+        assertThat(prop.isOldToken()).as("old").isEqualTo(old);
+        assertThat(prop.isUnseqToken()).as("unsequenced").isEqualTo(unsequenced);
+        assertThat(prop.isGapToken()).as("gap").isEqualTo(gap);
+    }
+
     @Test
     public void testReplayedApReqIsRejected() throws Exception {
         GSSContext initiator = createInitiator(true);
@@ -139,6 +159,55 @@ public class KerbyGssReplayTest extends LoginTestBase {
     }
 
     @Test
+    public void testReplayedAndReorderedWrapTokens() throws Exception {
+        GSSContext initiator = createInitiator(true);
+        GSSContext acceptor = createAcceptor();
+        establish(initiator, acceptor);
+
+        byte[] first = wrap(initiator, "first");
+        byte[] second = wrap(initiator, "second");
+        byte[] third = wrap(initiator, "third");
+
+        MessageProp prop = new MessageProp(0, true);
+        assertThat(unwrap(acceptor, first, prop)).isEqualTo("first");
+        assertStates(prop, false, false, false, false);
+
+        prop = new MessageProp(0, true);
+        assertThat(unwrap(acceptor, first, prop)).isEqualTo("first");
+        assertStates(prop, true, false, false, false);
+
+        prop = new MessageProp(0, true);
+        assertThat(unwrap(acceptor, third, prop)).isEqualTo("third");
+        assertStates(prop, false, false, false, true);
+
+        prop = new MessageProp(0, true);
+        assertThat(unwrap(acceptor, second, prop)).isEqualTo("second");
+        assertStates(prop, false, false, true, false);
+
+        prop = new MessageProp(0, true);
+        unwrap(acceptor, second, prop);
+        assertStates(prop, true, false, false, false);
+    }
+
+    @Test
+    public void testReplayedMicToken() throws Exception {
+        GSSContext initiator = createInitiator(true);
+        GSSContext acceptor = createAcceptor();
+        establish(initiator, acceptor);
+
+        byte[] message = "message".getBytes(StandardCharsets.UTF_8);
+        byte[] mic = acceptor.getMIC(message, 0, message.length, new MessageProp(0, false));
+
+        MessageProp prop = new MessageProp(0, false);
+        initiator.verifyMIC(mic, 0, mic.length, message, 0, message.length, prop);
+        assertStates(prop, false, false, false, false);
+
+        prop = new MessageProp(0, false);
+        initiator.verifyMIC(mic, 0, mic.length, message, 0, message.length, prop);
+        assertStates(prop, true, false, false, false);
+    }
+
+    @Test
     public void testSequenceDetectionCanBeDisabled() throws Exception {
         GSSContext initiator = createInitiator(false);
         GSSContext acceptor = createAcceptor();
@@ -146,5 +215,13 @@ public class KerbyGssReplayTest extends LoginTestBase {
 
         assertThat(initiator.getSequenceDetState()).isFalse();
         assertThat(initiator.getReplayDetState()).isTrue();
+
+        // With only replay detection on, a gap is not reported
+        byte[] message = "message".getBytes(StandardCharsets.UTF_8);
+        acceptor.getMIC(message, 0, message.length, new MessageProp(0, false));
+        byte[] mic = acceptor.getMIC(message, 0, message.length, new MessageProp(0, false));
+        MessageProp prop = new MessageProp(0, false);
+        initiator.verifyMIC(mic, 0, mic.length, message, 0, message.length, prop);
+        assertStates(prop, false, false, false, false);
     }
 }
