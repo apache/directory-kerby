@@ -38,6 +38,7 @@ import org.apache.kerby.kerberos.kerb.type.ticket.TicketFlags;
 import org.ietf.jgss.ChannelBinding;
 import org.ietf.jgss.GSSContext;
 import org.ietf.jgss.GSSException;
+import org.ietf.jgss.GSSName;
 import org.ietf.jgss.MessageProp;
 import org.ietf.jgss.Oid;
 import sun.security.jgss.GSSCaller;
@@ -442,7 +443,7 @@ public class GssContext implements GSSContextSpi {
         if (serverKey == null) {
             throw new GSSException(GSSException.FAILURE, -1, "Server key not found");
         }
-        peerName = (GssNameElement) acceptCred.getName();
+        myName = (GssNameElement) acceptCred.getName();
 
         try {
             ApRequest.validate(serverKey, apReq,
@@ -478,6 +479,12 @@ public class GssContext implements GSSContextSpi {
         setPeerSequenceNumber(peerSeqNumber == -1 ? 0 : peerSeqNumber);
         int mySeqNumber = apRep.getEncRepPart().getSeqNumber();
         setMySequenceNumber(mySeqNumber == -1 ? 0 : mySeqNumber);
+        // The peer is the client named in the validated ticket
+        PrincipalName clientName = apReqTicketEncPart.getCname();
+        PrincipalName clientPrincipal =
+                new PrincipalName(clientName.getNameStrings(), clientName.getNameType());
+        clientPrincipal.setRealm(apReqTicketEncPart.getCrealm());
+        peerName = new GssNameElement(clientPrincipal, GSSName.NT_USER_NAME);
         // initial authtime, tktflags, authdata,
         setAuthTime(apReqTicketEncPart.getAuthTime().toString());
         setTicketFlags(apReqTicketEncPart.getFlags());

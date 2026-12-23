@@ -153,6 +153,7 @@ public class KerbyGssReplayTest extends LoginTestBase {
         GSSException e = assertThrows(GSSException.class, () -> accept(replayAcceptor, apReq));
         assertThat(e.getMessage()).contains("Request is a replay");
         assertThat(replayAcceptor.isEstablished()).isFalse();
+        assertThat(replayAcceptor.getSrcName()).isNull();
 
         // A fresh AP-REQ from the same client is still accepted
         establish(createInitiator(true), createAcceptor());

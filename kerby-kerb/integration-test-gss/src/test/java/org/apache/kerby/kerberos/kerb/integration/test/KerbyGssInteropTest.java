@@ -128,11 +128,35 @@ public class KerbyGssInteropTest extends LoginTestBase {
         assertInSequence(prop);
     }
 
+    /**
+     * The acceptor must report the authenticated client as the source name,
+     * and itself as the target name.
+     */
+    private void assertAcceptorNames(GSSContext acceptor) throws GSSException {
+        assertThat(acceptor.getSrcName().toString()).isEqualTo(getClientPrincipal());
+        assertThat(acceptor.getSrcName())
+            .isEqualTo(kerbyManager.createName(getClientPrincipal(), GSSName.NT_USER_NAME));
+        assertThat(acceptor.getTargName().toString()).isEqualTo(getServerPrincipal());
+    }
+
+    @Test
+    public void testKerbyInitiatorWithKerbyAcceptor() throws Exception {
+        GSSContext initiator = createInitiator(kerbyManager);
+        GSSContext acceptor = createAcceptor(kerbyManager);
+        establish(initiator, acceptor);
+        assertAcceptorNames(acceptor);
+        assertThat(initiator.getSrcName()).isEqualTo(acceptor.getSrcName());
+        assertThat(initiator.getTargName()).isEqualTo(acceptor.getTargName());
+        exchange(initiator, acceptor);
+        exchange(acceptor, initiator);
+    }
+
     @Test
     public void testJdkInitiatorWithKerbyAcceptor() throws Exception {
         GSSContext initiator = createInitiator(jdkManager);
         GSSContext acceptor = createAcceptor(kerbyManager);
         establish(initiator, acceptor);
+        assertAcceptorNames(acceptor);
         exchange(initiator, acceptor);
         exchange(acceptor, initiator);
     }
