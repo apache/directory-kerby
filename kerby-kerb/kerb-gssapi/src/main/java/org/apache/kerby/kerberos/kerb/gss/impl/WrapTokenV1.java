@@ -58,7 +58,7 @@ public class WrapTokenV1 extends GssTokenV1 {
                        int msgOffset,
                        int msgLength,
                        MessageProp prop) throws GSSException {
-        super(TOKEN_WRAP_V1, context);
+        super(TOKEN_WRAP_V1, context, prop.getPrivacy());
 
         paddingLen = getPaddingLength(msgLength);
         confounder = Random.makeBytes(CONFOUNDER_SIZE);

@@ -84,6 +84,7 @@
               <argLine>
                 --add-exports java.security.jgss/sun.security.jgss=ALL-UNNAMED
                 --add-exports java.security.jgss/sun.security.jgss.spi=ALL-UNNAMED
+                --add-exports java.base/sun.security.util=ALL-UNNAMED
               </argLine>
               <systemPropertyVariables>
                 <log4j.configuration>log4j.properties</log4j.configuration>
