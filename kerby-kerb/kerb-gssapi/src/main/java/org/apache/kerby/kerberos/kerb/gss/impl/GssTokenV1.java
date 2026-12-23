@@ -151,9 +151,9 @@ abstract class GssTokenV1 extends GssTokenBase {
     }
 
     // Generate a new token
-    GssTokenV1(int tokenType, GssContext context) throws GSSException {
+    GssTokenV1(int tokenType, GssContext context, boolean privacy) throws GSSException {
         initialize(tokenType, context, false);
-        createTokenHeader();
+        createTokenHeader(privacy && confState);
     }
 
     // Reconstruct a token
@@ -259,7 +259,7 @@ abstract class GssTokenV1 extends GssTokenBase {
         os.write(checkSum);
     }
 
-    private void createTokenHeader() {
+    private void createTokenHeader(boolean privacy) {
         commHeader[0] = (byte) (tokenType >>> 8);
         commHeader[1] = (byte) tokenType;
 
@@ -267,14 +267,10 @@ abstract class GssTokenV1 extends GssTokenBase {
         commHeader[2] = (byte) (sgnAlg >>> 8);
         commHeader[3] = (byte) sgnAlg;
 
-        if (tokenType == TOKEN_WRAP_V1) {
-            sealAlg = encryptor.getSealAlg();
-            commHeader[4] = (byte) (sealAlg >>> 8);
-            commHeader[5] = (byte) sealAlg;
-        } else {
-            commHeader[4] = (byte) 0xFF;
-            commHeader[5] = (byte) 0xFF;
-        }
+        // MIC tokens have a filler here, with the same value as SEAL_ALG_NONE
+        sealAlg = privacy ? encryptor.getSealAlg() : SEAL_ALG_NONE;
+        commHeader[4] = (byte) (sealAlg >>> 8);
+        commHeader[5] = (byte) sealAlg;
 
         commHeader[6] = (byte) 0xFF;
         commHeader[7] = (byte) 0xFF;
@@ -306,14 +302,14 @@ abstract class GssTokenV1 extends GssTokenBase {
     }
 
     private void initTokenHeader(byte[] tokenBytes, MessageProp prop) throws GSSException {
-        int tokenIDRecv = (((int) tokenBytes[0]) << 8) + tokenBytes[1];
+        int tokenIDRecv = BytesUtil.bytes2short(tokenBytes, 0, true) & 0xFFFF;
         if (tokenType != tokenIDRecv) {
             throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1,
                     "Token ID should be " + tokenType + " instead of " + tokenIDRecv);
         }
 
-        sgnAlg = (((int) tokenBytes[2]) << 8) + tokenBytes[3];
-        sealAlg = (((int) tokenBytes[4]) << 8) + tokenBytes[5];
+        sgnAlg = BytesUtil.bytes2short(tokenBytes, 2, true) & 0xFFFF;
+        sealAlg = BytesUtil.bytes2short(tokenBytes, 4, true) & 0xFFFF;
 
         if (tokenBytes[6] != (byte) 0xFF || tokenBytes[7] != (byte) 0xFF) {
             throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid token head filler");

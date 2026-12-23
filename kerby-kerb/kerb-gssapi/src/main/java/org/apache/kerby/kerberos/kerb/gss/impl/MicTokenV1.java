@@ -33,7 +33,7 @@ public class MicTokenV1 extends GssTokenV1 {
                        int msgOffset,
                        int msgLength,
                        MessageProp messageProp) throws GSSException {
-        super(TOKEN_MIC_V1, context);
+        super(TOKEN_MIC_V1, context, false);
         calcPrivacyInfo(messageProp, null, inMsg, msgOffset, msgLength, 0);
     }
 
