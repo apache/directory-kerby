@@ -32,6 +32,7 @@ import org.apache.kerby.kerberos.kerb.request.KrbIdentity;
 import org.apache.kerby.kerberos.kerb.server.KdcConfig;
 import org.apache.kerby.kerberos.kerb.server.KdcServer;
 import org.apache.kerby.kerberos.kerb.server.SimpleKdcServer;
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.util.NetworkUtil;
 import org.junit.jupiter.api.AfterAll;
@@ -44,9 +45,13 @@ import org.slf4j.LoggerFactory;
 import javax.security.auth.Subject;
 import javax.security.auth.login.LoginException;
 import java.io.File;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -183,6 +188,40 @@ public class RemoteKadminTest {
         List<String> principalNames = localKeytab.getPrincipals()
                 .stream().map(PrincipalName::getName).collect(Collectors.toList());
         assertTrue(principalNames.contains(testPrincipal + "@EXAMPLE.COM"));
+    }
+
+    @Test
+    public void remoteKtaddLeavesNoTempFilesTest() throws Exception {
+        AdminClient adminClient = buildKadminRemoteClient();
+        String firstPrincipal = "ktadd1/EXAMPLE.COM";
+        String secondPrincipal = "ktadd2/EXAMPLE.COM";
+        localKadmin.addPrincipal(firstPrincipal);
+        localKadmin.addPrincipal(secondPrincipal);
+        File keytabOutput = new File(workDir, "ktadd-no-temp.keytab");
+
+        Set<String> before = listKtaddTempDirs();
+        adminClient.requestExportKeytab(keytabOutput, Arrays.asList(firstPrincipal, secondPrincipal));
+        assertEquals(before, listKtaddTempDirs(),
+                "The admin server must not leave exported keys in the temp directory.");
+
+        // The exported entries must match the keys held by the backend
+        Keytab keytab = Keytab.loadKeytab(keytabOutput);
+        for (String name : Arrays.asList(firstPrincipal, secondPrincipal)) {
+            KrbIdentity identity = localKadmin.getPrincipal(name + "@EXAMPLE.COM");
+            assertFalse(identity.getKeys().isEmpty());
+            assertEquals(identity.getKeys().size(),
+                    keytab.getKeytabEntries(identity.getPrincipal()).size());
+            for (EncryptionKey key : identity.getKeys().values()) {
+                EncryptionKey exported = keytab.getKey(identity.getPrincipal(), key.getKeyType());
+                assertArrayEquals(key.getKeyData(), exported.getKeyData());
+            }
+        }
+    }
+
+    private static Set<String> listKtaddTempDirs() {
+        String[] names = new File(System.getProperty("java.io.tmpdir"))
+                .list((dir, name) -> name.startsWith("ktadd"));
+        return new HashSet<>(Arrays.asList(names));
     }
     
     @Test
