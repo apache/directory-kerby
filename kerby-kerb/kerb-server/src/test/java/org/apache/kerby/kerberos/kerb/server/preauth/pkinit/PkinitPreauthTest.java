@@ -84,6 +84,7 @@ import org.junit.jupiter.api.Test;
 import javax.crypto.interfaces.DHPublicKey;
 import javax.crypto.spec.DHParameterSpec;
 import java.io.InputStream;
+import java.math.BigInteger;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
@@ -106,6 +107,7 @@ public class PkinitPreauthTest {
     private KdcConfig kdcConfig;
     private KdcHandler kdcHandler;
     private DHParameterSpec dhGroup = DhGroup.MODP_GROUP14;
+    private BigInteger dhPublicValue;
 
     @BeforeEach
     public void setUp() throws Exception {
@@ -234,6 +236,21 @@ public class PkinitPreauthTest {
         assertIssued(request("alice", "alice"), "alice");
     }
 
+    @Test
+    public void testDhPublicValueRange() throws Exception {
+        BigInteger p = dhGroup.getP();
+        BigInteger[] invalidValues = {BigInteger.ONE.negate(), BigInteger.ZERO, BigInteger.ONE,
+            p.subtract(BigInteger.ONE), p, p.add(BigInteger.ONE), p.add(BigInteger.valueOf(2))};
+        for (BigInteger value : invalidValues) {
+            dhPublicValue = value;
+            assertRejected(request("alice", "alice"), KrbErrorCode.KDC_ERR_PREAUTH_FAILED);
+        }
+        for (BigInteger value : new BigInteger[] {BigInteger.valueOf(2), p.subtract(BigInteger.valueOf(2))}) {
+            dhPublicValue = value;
+            assertIssued(request("alice", "alice"), "alice");
+        }
+    }
+
     private static void assertIssued(KrbMessage reply, String client) {
         assertThat(reply).isInstanceOf(AsRep.class);
         assertThat(((AsRep) reply).getCname().getNameStrings()).containsExactly(client);
@@ -290,7 +307,8 @@ public class PkinitPreauthTest {
         algorithm.setParameters(parameter);
         SubjectPublicKeyInfo publicKeyInfo = new SubjectPublicKeyInfo();
         publicKeyInfo.setAlgorithm(algorithm);
-        publicKeyInfo.setSubjectPubKey(KrbCodec.encode(new Asn1Integer(publicKey.getY())));
+        publicKeyInfo.setSubjectPubKey(KrbCodec.encode(new Asn1Integer(
+                dhPublicValue != null ? dhPublicValue : publicKey.getY())));
 
         AuthPack authPack = new AuthPack();
         authPack.setPkAuthenticator(authenticator);
