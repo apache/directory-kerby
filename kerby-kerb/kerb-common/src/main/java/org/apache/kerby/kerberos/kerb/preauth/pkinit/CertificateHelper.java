@@ -36,10 +36,12 @@ import java.util.List;
 
 public class CertificateHelper {
     private static final Logger LOG = LoggerFactory.getLogger(CertificateHelper.class);
+    private static final String FILE_PREFIX = "FILE:";
 
     public static List<Certificate> loadCerts(String filename) throws KrbException {
         
-        File file = new File(filename);
+        String path = filename.startsWith(FILE_PREFIX) ? filename.substring(FILE_PREFIX.length()) : filename;
+        File file = new File(path);
         InputStream res = null;
         if (file.isFile()) {
             try {
@@ -48,7 +50,7 @@ public class CertificateHelper {
                 LOG.error("Can't load cert, file not found. " + e);
             }
         } else {
-            res = CertificateHelper.class.getClassLoader().getResourceAsStream(filename);
+            res = CertificateHelper.class.getClassLoader().getResourceAsStream(path);
         }
         
         try {

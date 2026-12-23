@@ -19,6 +19,7 @@
 package org.apache.kerby.kerberos.kerb.preauth.pkinit;
 
 import org.apache.kerby.asn1.type.Asn1ObjectIdentifier;
+import org.apache.kerby.asn1.type.Asn1OctetString;
 import org.apache.kerby.cms.type.CertificateSet;
 import org.apache.kerby.cms.type.DigestAlgorithmIdentifiers;
 import org.apache.kerby.cms.type.EncapsulatedContentInfo;
@@ -30,9 +31,13 @@ import org.apache.kerby.kerberos.kerb.KrbCodec;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
+import org.apache.kerby.kerberos.kerb.type.pa.pkinit.Krb5PrincipalName;
 import org.apache.kerby.util.HexUtil;
 import org.apache.kerby.x509.type.Certificate;
 import org.apache.kerby.x509.type.DhParameter;
+import org.apache.kerby.x509.type.GeneralName;
+import org.apache.kerby.x509.type.GeneralNames;
+import org.apache.kerby.x509.type.OtherName;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,9 +73,12 @@ import java.util.List;
 public class PkinitCrypto {
 
     private static final Logger LOG = LoggerFactory.getLogger(PkinitCrypto.class);
+    private static final String ID_SUBJECT_ALT_NAME = "2.5.29.17";
+    private static final String ID_PKINIT_SAN = "1.3.6.1.5.2.2";
 
     /**
-     * Verify CMS Signed Data
+     * Check the content type of CMS Signed Data. This does NOT verify the signature, see
+     * {@link #verifySignedData(CmsMessageType, SignedData, List)}.
      * @param cmsMsgType The CMS message type
      * @param signedData The signed data
      * @throws KrbException e
@@ -84,11 +92,71 @@ public class PkinitCrypto {
 
         String etype = signedData.getEncapContentInfo().getContentType();
         if (oid.equals(etype)) {
-            LOG.info("CMS Verification successful");
+            LOG.debug("The CMS content type is as expected");
         } else {
             LOG.error("Wrong oid in eContentType");
             throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, "Wrong oid in eContentType");
         }
+    }
+
+    /**
+     * Verify the content type and the signature of CMS Signed Data, and that the certificate of the
+     * signer chains to a trust anchor. It is up to the caller to check that the certificate is
+     * the one of the expected peer.
+     * @param cmsMsgType The CMS message type
+     * @param signedData The signed data
+     * @param anchors The trust anchors
+     * @return the certificate of the signer
+     * @throws KrbException if the signed data can't be verified
+     */
+    public static X509Certificate verifySignedData(CmsMessageType cmsMsgType, SignedData signedData,
+                                                   List<X509Certificate> anchors) throws KrbException {
+        if (signedData == null || signedData.getEncapContentInfo() == null
+                || signedData.getEncapContentInfo().getContent() == null) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, "The CMS SignedData has no content");
+        }
+        verifyCmsSignedData(cmsMsgType, signedData);
+        return CmsSignatureVerifier.verify(signedData, anchors);
+    }
+
+    /**
+     * Get the Kerberos principal names (id-pkinit-san) in the subject alternative names of a certificate
+     * @param certificate The certificate
+     * @return the principal names, including their realm
+     * @throws KrbException e
+     */
+    public static List<PrincipalName> getPkinitSans(X509Certificate certificate) throws KrbException {
+        List<PrincipalName> principals = new ArrayList<>();
+        byte[] extension = certificate.getExtensionValue(ID_SUBJECT_ALT_NAME);
+        if (extension == null) {
+            return principals;
+        }
+        try {
+            Asn1OctetString extensionValue = new Asn1OctetString();
+            extensionValue.decode(extension);
+            GeneralNames generalNames = new GeneralNames();
+            generalNames.decode(extensionValue.getValue());
+            for (GeneralName generalName : generalNames.getElements()) {
+                // The getters of a choice throw an exception if another alternative was chosen
+                if (!(generalName.getValue() instanceof OtherName)) {
+                    continue;
+                }
+                OtherName otherName = generalName.getOtherName();
+                if (otherName.getTypeId() == null
+                        || !ID_PKINIT_SAN.equals(otherName.getTypeId().getValue())) {
+                    continue;
+                }
+                Krb5PrincipalName san = otherName.getOtherNameValueAs(Krb5PrincipalName.class);
+                if (san != null && san.getPrincipalName() != null && san.getRelm() != null) {
+                    PrincipalName principal = san.getPrincipalName();
+                    principal.setRealm(san.getRelm());
+                    principals.add(principal);
+                }
+            }
+        } catch (IOException e) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_INVALID_CERTIFICATE, e);
+        }
+        return principals;
     }
 
     /**

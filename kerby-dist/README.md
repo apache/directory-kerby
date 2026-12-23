@@ -165,6 +165,20 @@ sh bin/kinit.sh -conf [client-conf-dir] -n
 ```
 The resulting tickets will have the client name WELLKNOWN/ANONYMOUS@WELLKNOWN:ANONYMOUS.
 
+#### 10. PKINIT with client certificates
+The KDC only accepts a client certificate if it can verify it, so the pkinit_anchors variable must also be set in the
+[kdcdefaults] section of the KDC's kdc.conf file. It lists the certificates of the authorities that issue the client
+certificates, separated by commas or spaces. If it is not set, only anonymous PKINIT is available.
+```
+pkinit_anchors = FILE:/etc/krb5/cacert.pem
+```
+The request must be signed with the key of the client certificate, and the certificate must:
+* contain the principal and realm of the client as a subjectAltName of type 1.3.6.1.5.2.2, as in the KDC certificate above;
+* contain the extendedKeyUsage 1.3.6.1.5.2.3.4 (PKINIT client authentication) or 1.3.6.1.4.1.311.20.2.2 (smart card logon);
+* allow digitalSignature, if it has a keyUsage.
+
+The revocation status of the certificates is not checked. Note that the Kerby client only supports anonymous PKINIT.
+
 #### References: 
 [1]http://web.mit.edu/Kerberos/krb5-1.12/doc/admin/pkinit.html#creating-certificates
 [2]http://k5wiki.kerberos.org/wiki/Pkinit_configuration
