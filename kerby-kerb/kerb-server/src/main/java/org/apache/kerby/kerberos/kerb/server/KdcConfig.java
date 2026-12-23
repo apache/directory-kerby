@@ -172,7 +172,7 @@ public class KdcConfig extends Krb5Conf {
     }
 
     public List<String> getPkinitAnchors() {
-        return Arrays.asList(getString(
+        return Arrays.asList(getStringArray(
                 KdcConfigKey.PKINIT_ANCHORS, true, KDCDEFAULT));
     }
 

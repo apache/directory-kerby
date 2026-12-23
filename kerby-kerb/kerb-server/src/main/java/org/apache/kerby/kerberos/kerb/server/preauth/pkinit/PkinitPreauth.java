@@ -32,7 +32,6 @@ import org.apache.kerby.kerberos.kerb.KrbCodec;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.CheckSumUtil;
-import org.apache.kerby.kerberos.kerb.common.KrbUtil;
 import org.apache.kerby.kerberos.kerb.crypto.dh.DiffieHellmanServer;
 import org.apache.kerby.kerberos.kerb.preauth.PluginRequestContext;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.CertificateHelper;
@@ -48,7 +47,6 @@ import org.apache.kerby.kerberos.kerb.type.base.CheckSum;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSumType;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
-import org.apache.kerby.kerberos.kerb.type.kdc.KdcOption;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataEntry;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.AuthPack;
@@ -67,6 +65,7 @@ import javax.crypto.interfaces.DHPublicKey;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
+import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -74,6 +73,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PkinitPreauth extends AbstractPreauthPlugin {
 
     private static final Logger LOG = LoggerFactory.getLogger(PkinitPreauth.class);
+    private static final String ID_SIGNED_DATA = "1.2.840.113549.1.7.2";
+    // The extended key usages which are accepted for clients
+    private static final String ID_PKINIT_CLIENT_AUTH = "1.3.6.1.5.2.3.4";
+    private static final String ID_MS_SMARTCARD_LOGON = "1.3.6.1.4.1.311.20.2.2";
+
     private final Map<String, PkinitKdcContext> pkinitContexts;
 
     public PkinitPreauth() {
@@ -138,34 +142,12 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
                 authPack = KrbCodec.decode(eContentInfo.getContent(), AuthPack.class);
 
             } else {
+                SignedData signedData = decodeSignedData(signedAuthPack);
 
-                ContentInfo contentInfo = new ContentInfo();
-                try {
-                    contentInfo.decode(signedAuthPack);
-                } catch (IOException e) {
-                    LOG.error("Fail to decode signedAuthPack");
-                }
-
-                SignedData signedData = contentInfo.getContentAs(SignedData.class);
-
-                PkinitCrypto.verifyCmsSignedData(CmsMessageType.CMS_SIGN_CLIENT, signedData);
-
-                boolean isSigned = signedData.isSigned();
-                if (isSigned) {
-                    //TODO
-                    LOG.info("Signed data.");
-                } else {
-                    PrincipalName clientPrincial = kdcRequest.getClientEntry().getPrincipal();
-                    PrincipalName anonymousPrincipal = KrbUtil.makeAnonymousPrincipal();
-
-                /* If anonymous requests are being used, adjust the realm of the client principal. */
-                    if (kdcRequest.getKdcOptions().isFlagSet(KdcOption.REQUEST_ANONYMOUS)
-                            && !KrbUtil.pricipalCompareIgnoreRealm(clientPrincial, anonymousPrincipal)) {
-                        String errMsg = "Pkinit request not signed, but client not anonymous.";
-                        LOG.error(errMsg);
-                        throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, errMsg);
-                    }
-                }
+                X509Certificate clientCertificate = PkinitCrypto.verifySignedData(
+                        CmsMessageType.CMS_SIGN_CLIENT, signedData,
+                        loadAnchors(kdcRequest.getKdcContext().getConfig().getPkinitAnchors()));
+                checkClientCertificate(clientCertificate, kdcRequest.getClientPrincipal());
 
                 authPack = KrbCodec.decode(
                         signedData.getEncapContentInfo().getContent(), AuthPack.class);
@@ -264,6 +246,75 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
         }
 
         return true;
+    }
+
+    private static SignedData decodeSignedData(byte[] signedAuthPack) throws KrbException {
+        SignedData signedData = null;
+        if (signedAuthPack != null) {
+            try {
+                ContentInfo contentInfo = new ContentInfo();
+                contentInfo.decode(signedAuthPack);
+                if (ID_SIGNED_DATA.equals(contentInfo.getContentType())) {
+                    signedData = contentInfo.getContentAs(SignedData.class);
+                }
+            } catch (IOException | RuntimeException e) {
+                // Decoding the content throws a RuntimeException if it is malformed
+                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, e);
+            }
+        }
+        if (signedData == null) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED,
+                    "The signedAuthPack is not a CMS SignedData");
+        }
+        return signedData;
+    }
+
+    private static List<X509Certificate> loadAnchors(List<String> locations) throws KrbException {
+        List<X509Certificate> anchors = new ArrayList<>();
+        for (String location : locations) {
+            if (location.trim().isEmpty()) {
+                continue;
+            }
+            for (java.security.cert.Certificate certificate : CertificateHelper.loadCerts(location.trim())) {
+                anchors.add((X509Certificate) certificate);
+            }
+        }
+        if (anchors.isEmpty()) {
+            LOG.error("PKINIT client certificates can't be verified as pkinit_anchors is not configured");
+        }
+        return anchors;
+    }
+
+    /**
+     * Check that the (already verified) certificate was issued for PKINIT client authentication, and that it
+     * is bound to the client principal of the request. See RFC 4556, 3.2.2.
+     */
+    private static void checkClientCertificate(X509Certificate certificate,
+                                               PrincipalName clientPrincipal) throws KrbException {
+        List<String> extendedKeyUsages;
+        try {
+            extendedKeyUsages = certificate.getExtendedKeyUsage();
+        } catch (CertificateParsingException e) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_INVALID_CERTIFICATE, e);
+        }
+        boolean[] keyUsage = certificate.getKeyUsage();
+        boolean canSign = keyUsage == null || keyUsage[0]; // digitalSignature
+        if (!canSign || extendedKeyUsages == null
+                || !extendedKeyUsages.contains(ID_PKINIT_CLIENT_AUTH)
+                && !extendedKeyUsages.contains(ID_MS_SMARTCARD_LOGON)) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_INCONSISTENT_KEY_PURPOSE,
+                    "The certificate can't be used for PKINIT client authentication");
+        }
+
+        for (PrincipalName san : PkinitCrypto.getPkinitSans(certificate)) {
+            // Compare the components, as different names can have the same string representation
+            if (san.getNameStrings().equals(clientPrincipal.getNameStrings())
+                    && san.getRealm().equals(clientPrincipal.getRealm())) {
+                return;
+            }
+        }
+        throw new KrbException(KrbErrorCode.KDC_ERR_CLIENT_NAME_MISMATCH,
+                "The certificate does not match the client principal");
     }
 
     private PkinitKdcContext findContext(PrincipalName principal) {
