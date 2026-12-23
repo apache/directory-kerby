@@ -31,6 +31,7 @@ import java.io.OutputStream;
 
 public class WrapTokenV1 extends GssTokenV1 {
     public static final int CONFOUNDER_SIZE = 8;
+    private static final int MAX_PADDING_SIZE = 8;
 
     private boolean privacy;
 
@@ -108,23 +109,28 @@ public class WrapTokenV1 extends GssTokenV1 {
         privacy = prop.getPrivacy();
         tokenBodyLen = getGssHeader().getMechTokenLength() - getTokenHeaderSize();
 
-        if (bodyLen < tokenBodyLen) {
-            throw new GSSException(GSSException.FAILURE, -1, "Insufficient data for Wrap token V1");
+        // The body has at least the confounder and one byte of padding
+        if (tokenBodyLen <= CONFOUNDER_SIZE || bodyLen < tokenBodyLen) {
+            throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid length of Wrap token V1");
         }
 
         if (privacy) {
             rawData = encryptor.encryptTokenV1(null, bodyData, bodyOffset, tokenBodyLen, 0,
                     encryptor.isArcFourHmac() ? getPlainSequenceBytes() : null, false);
-            paddingLen = rawData[rawData.length - 1];
             rawDataOffset = CONFOUNDER_SIZE;
         } else {
             rawData = bodyData;
-            paddingLen = bodyData[bodyOffset + tokenBodyLen - 1];
             rawDataOffset = bodyOffset + CONFOUNDER_SIZE;
         }
-        rawDataLength = tokenBodyLen - CONFOUNDER_SIZE - paddingLen;
 
         verifyToken(null, rawData, rawDataOffset - CONFOUNDER_SIZE, tokenBodyLen, 0);
+
+        // Only look at the padding once the checksum is verified, to not tell anyone else if it is valid
+        paddingLen = rawData[rawDataOffset - CONFOUNDER_SIZE + tokenBodyLen - 1] & 0xFF;
+        rawDataLength = tokenBodyLen - CONFOUNDER_SIZE - paddingLen;
+        if (paddingLen < 1 || paddingLen > MAX_PADDING_SIZE || rawDataLength < 0) {
+            throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid padding in Wrap token V1");
+        }
     }
 
     // Get plain text data from token data bytes
