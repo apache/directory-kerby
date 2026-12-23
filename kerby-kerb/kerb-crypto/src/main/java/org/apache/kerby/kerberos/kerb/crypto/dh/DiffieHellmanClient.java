@@ -19,6 +19,7 @@
  */
 package org.apache.kerby.kerberos.kerb.crypto.dh;
 
+import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.crypto.EncTypeHandler;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
@@ -80,7 +81,8 @@ public class DiffieHellmanClient {
         clientKeyAgree.doPhase(serverPubKey, true);
     }
 
-    public EncryptionKey generateKey(byte[] clientDhNonce, byte[] serverDhNonce, EncryptionType type) {
+    public EncryptionKey generateKey(byte[] clientDhNonce, byte[] serverDhNonce, EncryptionType type)
+            throws KrbException {
         // ZZ length will be same as public key.
         byte[] dhSharedSecret = clientKeyAgree.generateSecret();
         byte[] x = dhSharedSecret;
@@ -91,9 +93,7 @@ public class DiffieHellmanClient {
             x = concatenateBytes(x, serverDhNonce);
         }
 
-        byte[] secret = OctetString2Key.kTruncate(dhSharedSecret.length, x);
-
-        clientKey = new EncryptionKey(type, secret);
+        clientKey = OctetString2Key.octetString2Key(type, x);
 
         return clientKey;
     }

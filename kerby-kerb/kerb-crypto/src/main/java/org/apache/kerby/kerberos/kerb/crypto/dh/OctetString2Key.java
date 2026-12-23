@@ -19,6 +19,12 @@
  */
 package org.apache.kerby.kerberos.kerb.crypto.dh;
 
+import org.apache.kerby.kerberos.kerb.KrbException;
+import org.apache.kerby.kerberos.kerb.crypto.EncTypeHandler;
+import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
+
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
@@ -46,11 +52,24 @@ import java.security.NoSuchAlgorithmException;
  */
 public class OctetString2Key {
     /**
+     * Performs the function octetstring2key to generate the AS reply key.
+     *
+     * @param type The encryption type of the AS reply key
+     * @param x The octet string
+     * @return The AS reply key
+     * @throws KrbException e
+     */
+    public static EncryptionKey octetString2Key(EncryptionType type, byte[] x) throws KrbException {
+        EncTypeHandler handler = EncryptionHandler.getEncHandler(type);
+        return EncryptionHandler.random2Key(type, kTruncate(handler.keyInputSize() * 8, x));
+    }
+
+    /**
      * Performs the function K-truncate to generate the AS reply key k.
      *
-     * @param k The k
+     * @param k The number of bits to generate
      * @param x The x
-     * @return The AS reply key value.
+     * @return The first k bits, from which the AS reply key is made.
      */
     public static byte[] kTruncate(int k, byte[] x) {
         int numberOfBytes = k / 8;

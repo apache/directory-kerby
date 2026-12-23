@@ -219,6 +219,12 @@ public class PkinitPreauthTest {
     }
 
     @Test
+    public void testLargeDhGroup() throws Exception {
+        dhGroup = DhGroup.MODP_GROUP16;
+        assertIssued(request("alice", "alice"), "alice");
+    }
+
+    @Test
     public void testAllowSmallDhGroup() throws Exception {
         kdcConfig.setInt(KdcConfigKey.PKINIT_DH_MIN_BITS, 1024);
         startKdc();

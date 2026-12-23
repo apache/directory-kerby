@@ -21,6 +21,8 @@ package org.apache.kerby.kerberos.kerb.crypto.dh;
 
 
 import java.util.Arrays;
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
+import org.apache.kerby.util.HexUtil;
 import org.junit.jupiter.api.Test;
 
 
@@ -224,5 +226,27 @@ public class OctetString2KeyTest extends org.junit.jupiter.api.Assertions {
         byte[] result = OctetString2Key.kTruncate(keySize, inputOctetString);
 
         assertTrue(Arrays.equals(result, expectedOutput));
+    }
+
+    /**
+     * The key is made from as many octets as the encryption type needs, whatever the size of the input is.
+     */
+    @Test
+    public void testKeyOfEncryptionType() throws Exception {
+        // The input of set 1
+        byte[] input = new byte[16 * 16];
+        assertEquals("5ee50d675c809fe59e4a7762c54b65837547eafb159bd8cdc75ffca5911e4c41",
+                octetString2Key(EncryptionType.AES256_CTS_HMAC_SHA1_96, input));
+        assertEquals("5ee50d675c809fe59e4a7762c54b6583",
+                octetString2Key(EncryptionType.AES128_CTS_HMAC_SHA1_96, input));
+        assertEquals("5ee50d675c809fe59e4a7762c54b6583",
+                octetString2Key(EncryptionType.ARCFOUR_HMAC, input));
+        // Made from the first 21 octets, with parity bits
+        assertEquals("5ee50d675d809e9de59e4a7662c44ad364837546eafb15df",
+                octetString2Key(EncryptionType.DES3_CBC_SHA1_KD, input));
+    }
+
+    private static String octetString2Key(EncryptionType type, byte[] input) throws Exception {
+        return HexUtil.bytesToHex(OctetString2Key.octetString2Key(type, input).getKeyData()).toLowerCase();
     }
 }
