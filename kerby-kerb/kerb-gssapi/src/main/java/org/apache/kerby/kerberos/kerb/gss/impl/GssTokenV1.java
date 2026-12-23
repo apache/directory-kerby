@@ -113,12 +113,19 @@ abstract class GssTokenV1 extends GssTokenBase {
 
     protected int reconHeaderLen; // only used for certain reason
 
+    // An empty token header holding the OID 1.2.840.113554.1.2.2. It is parsed to
+    // get the OID because ObjectIdentifier can't be created the same way on all JDKs.
+    private static final byte[] KRB5_OID_HEADER = {
+        0x60, 0x0B, 0x06, 0x09, 0x2A, (byte) 0x86, 0x48, (byte) 0x86, (byte) 0xF7, 0x12, 0x01, 0x02, 0x02
+    };
+
     public static ObjectIdentifier objId;
 
     static {
         try {
-            objId = new ObjectIdentifier("1.2.840.113554.1.2.2");
-        } catch (IOException ioe) { // NOPMD
+            objId = new GSSHeader(new ByteArrayInputStream(KRB5_OID_HEADER)).getOid();
+        } catch (IOException | GSSException e) {
+            throw new ExceptionInInitializerError(e);
         }
     }
 

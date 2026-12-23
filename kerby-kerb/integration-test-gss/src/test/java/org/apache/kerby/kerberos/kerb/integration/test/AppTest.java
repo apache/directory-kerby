@@ -50,13 +50,13 @@ public abstract class AppTest extends LoginTestBase {
     }
 
     protected void setupAppServer() throws Exception {
-        Subject subject = loginServiceUsingKeytab();
+        final Subject subject = loginServiceUsingKeytab();
         Subject.doAs(subject, new PrivilegedAction<Object>() {
             @Override
             public Object run() {
                 try {
                     appServer = createAppServer();
-                    appServer.start();
+                    appServer.start(subject);
                 } catch (Exception ex) {
                     LOG.error(ex.toString());
                 }

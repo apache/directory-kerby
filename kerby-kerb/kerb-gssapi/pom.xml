@@ -26,6 +26,11 @@
   <name>Kerby-kerb GssAPI</name>
   <description>Kerby-kerb GSSAPI Implementation</description>
 
+  <properties>
+    <!-- "release" hides the JDK-internal GSS-API classes that this module needs -->
+    <maven.compiler.release />
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>org.apache.kerby</groupId>

@@ -108,7 +108,7 @@ public class GssAppTest extends AppTest {
     }
 
     private void setupAppServer2() throws Exception {
-        Subject subject = loginServiceUsingKeytab();
+        final Subject subject = loginServiceUsingKeytab();
         Subject.doAs(subject, new PrivilegedAction<Object>() {
             @Override
             public Object run() {
@@ -119,7 +119,7 @@ public class GssAppTest extends AppTest {
                                                        getServerPrincipal()
                         });
                     ((GssAppServer) appServer2).setCreateContextWithCred(false);
-                    appServer2.start();
+                    appServer2.start(subject);
                 } catch (Exception ex) {
                     LOG.error(ex.toString());
                 }
@@ -130,7 +130,7 @@ public class GssAppTest extends AppTest {
     }
 
     private void setupAppServer3() throws Exception {
-        Subject subject = JaasKrbUtil.loginUsingPassword(getServerPrincipal(), getServerPassword());
+        final Subject subject = JaasKrbUtil.loginUsingPassword(getServerPrincipal(), getServerPassword());
         Subject.doAs(subject, new PrivilegedAction<Object>() {
             @Override
             public Object run() {
@@ -140,7 +140,7 @@ public class GssAppTest extends AppTest {
                                                        String.valueOf(serverPort3),
                                                        getServerPrincipal()
                         });
-                    appServer3.start();
+                    appServer3.start(subject);
                 } catch (Exception ex) {
                     LOG.error(ex.toString());
                 }
