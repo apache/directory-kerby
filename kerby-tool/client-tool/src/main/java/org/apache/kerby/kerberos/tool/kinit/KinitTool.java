@@ -158,7 +158,8 @@ public class KinitTool {
                 try {
                     krbClient.renewTicket(sgtTicket, ccFile);
                 } catch (KrbException e) {
-                    System.err.println("kinit: " + e.getKrbErrorCode().getMessage());
+                    System.err.println("kinit: store ticket failed: " + e.getMessage());
+                    System.exit(1);
                 }
 
                 System.out.println("Successfully renewed.");

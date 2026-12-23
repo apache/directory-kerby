@@ -343,33 +343,12 @@ public class TokenAuthLoginModule implements LoginModule {
         // Write the TGT out to the credential cache if it is specified in the configuration
         if (cCache != null) {
             try {
-                cCache = makeTgtCache();
-            } catch (IOException e) {
-                LOG.error("Failed to make tgtCache. " + e.toString());
-            }
-            try {
                 krbClient.storeTicket(tgtTicket, cCache);
             } catch (KrbException e) {
-                LOG.error("Failed to store tgtTicket to " + cCache.getName());
+                LOG.error("Failed to store tgtTicket to " + cCache.getName(), e);
             }
         }
         return true;
-    }
-
-    private File makeTgtCache() throws IOException {
-
-        if (!cCache.exists() && !cCache.createNewFile()) {
-            throw new IOException("Failed to create tgtcache file "
-                    + cCache.getAbsolutePath());
-        }
-        // Enforce owner-only access for credential cache contents.
-        if (!cCache.setReadable(false, false) || !cCache.setWritable(false, false)
-                || !cCache.setExecutable(false, false)
-                || !cCache.setReadable(true, true) || !cCache.setWritable(true, true)) {
-            throw new IOException("Failed to set secure permissions on tgtcache file "
-                    + cCache.getAbsolutePath());
-        }
-        return cCache;
     }
 
     private void cleanup() {

@@ -20,8 +20,8 @@
 package org.apache.kerby.kerberos.tool.token;
 
 
-import org.apache.commons.io.output.FileWriterWithEncoding;
 import org.apache.kerby.kerberos.kerb.KrbException;
+import org.apache.kerby.util.SecureFileUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +29,6 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
@@ -63,36 +62,19 @@ public class TokenCache {
         }
     }
 
+    /**
+     * Write the token to the default token cache, replacing any existing file or symbolic
+     * link. The resulting file is accessible by the current user only.
+     *
+     * @param token The token string
+     * @throws KrbException If the token can't be stored
+     */
     public static void writeToken(String token) throws KrbException {
         File cacheFile = getDefaultTokenCache();
-
-        Writer writer = null;
         try {
-            writer = new FileWriterWithEncoding(cacheFile, StandardCharsets.UTF_8);
-            writer.write(token);
-            writer.flush();
-
-            // sets read-write permissions to owner only
-            cacheFile.setReadable(false, false);
-            cacheFile.setReadable(true, true);
-            if (!cacheFile.setWritable(true, true)) {
-                throw new KrbException("Cache file is not readable.");
-            }
-        } catch (IOException ioe) {
-            // if case of any error we just delete the cache, if user-only
-            // write permissions are not properly set a security exception
-            // is thrown and the file will be deleted.
-            if (cacheFile.delete()) {
-                System.err.println("Cache file is deleted.");
-            }
-        } finally {
-            if (writer != null) {
-                try {
-                    writer.close();
-                } catch (IOException e) {
-                    throw new KrbException(e.getMessage());
-                }
-            }
+            SecureFileUtil.writeOwnerOnly(cacheFile, token.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new KrbException("Failed to write token cache " + cacheFile, e);
         }
     }
 
