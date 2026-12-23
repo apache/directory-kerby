@@ -213,15 +213,18 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
                 BigInteger p = dhParameter.getP();
                 BigInteger g = dhParameter.getG();
 
+                PkinitCrypto.checkDHPublicValue(p, y);
                 DHPublicKey dhPublicKey = PkinitCrypto.createDHPublicKey(p, g, y);
 
                 DiffieHellmanServer server = new DiffieHellmanServer();
-                DHPublicKey serverPubKey = null;
+                DHPublicKey serverPubKey;
                 try {
                     serverPubKey = (DHPublicKey) server.initAndDoPhase(dhPublicKey.getEncoded());
                 } catch (Exception e) {
                     LOG.error("Fail to create server public key.", e);
+                    throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, e);
                 }
+                // The DH keys are never reused, so there are no nonces
                 EncryptionKey secretKey = server.generateKey(null, null, kdcRequest.getEncryptionType());
 
                 // Set the DH shared key as the client key

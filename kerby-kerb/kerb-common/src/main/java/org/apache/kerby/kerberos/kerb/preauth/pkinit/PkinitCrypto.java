@@ -248,6 +248,22 @@ public class PkinitCrypto {
     }
 
     /**
+     * Check that a DH public value is in the range [2, p - 2]. Any other value leads to a predictable shared secret.
+     * This is enough for the well-known groups, as their primes are safe primes.
+     *
+     * @param p The prime modulus
+     * @param y The public value
+     * @throws KrbException if the public value is not valid
+     */
+    public static void checkDHPublicValue(BigInteger p, BigInteger y) throws KrbException {
+        if (y.compareTo(BigInteger.ONE) <= 0 || y.compareTo(p.subtract(BigInteger.ONE)) >= 0) {
+            String errMsg = "The DH public value is out of range";
+            LOG.error(errMsg);
+            throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, errMsg);
+        }
+    }
+
+    /**
      * Create DH public key
      *
      * @param p The prime modulus
