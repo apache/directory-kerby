@@ -26,7 +26,10 @@ import org.ietf.jgss.GSSException;
 import org.ietf.jgss.MessageProp;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -43,6 +46,18 @@ public class GssTokenV1Test {
     private static byte[] unwrap(EncryptionKey key, boolean confState, byte[] token, MessageProp prop)
             throws GSSException {
         return new WrapTokenV1(GssContextStub.create(key, false, confState), prop, token, 0, token.length).unwrap();
+    }
+
+    private static byte[] unwrapStream(EncryptionKey key, byte[] token) throws GSSException {
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        new WrapTokenV1(GssContextStub.create(key, false, true), new MessageProp(0, false),
+            new ByteArrayInputStream(token)).unwrap(os);
+        return os.toByteArray();
+    }
+
+    private static byte[] wrap(EncryptionKey key, boolean privacy) throws GSSException {
+        return new WrapTokenV1(GssContextStub.create(key, true, true), MESSAGE, 0, MESSAGE.length,
+            new MessageProp(0, privacy)).wrap();
     }
 
     private static boolean contains(byte[] token, byte[] message) {
@@ -108,6 +123,110 @@ public class GssTokenV1Test {
             new MicTokenV1(GssContextStub.create(key, false, true), received, token, 0, token.length)
                 .verify(MESSAGE, 0, MESSAGE.length);
             assertThat(received.getPrivacy()).isFalse();
+        }
+    }
+
+    /**
+     * A peer without the key can send anything, which must only lead to a GSSException.
+     */
+    private static void checkMalformed(EncryptionKey key, byte[] token, String description) {
+        try {
+            assertThat(unwrap(key, true, token, new MessageProp(0, false))).as(description).isEqualTo(MESSAGE);
+        } catch (GSSException e) {
+            assertThat(e.getMajor()).as(description).isNotZero();
+        } catch (RuntimeException e) {
+            throw new AssertionError(description, e);
+        }
+        try {
+            assertThat(unwrapStream(key, token)).as(description).isEqualTo(MESSAGE);
+        } catch (GSSException e) {
+            assertThat(e.getMajor()).as(description).isNotZero();
+        } catch (RuntimeException e) {
+            throw new AssertionError(description, e);
+        }
+    }
+
+    @Test
+    public void testMalformedTokens() throws Exception {
+        for (EncryptionType type : TYPES) {
+            EncryptionKey key = EncryptionHandler.random2Key(type);
+            for (boolean privacy : new boolean[] {true, false}) {
+                byte[] token = wrap(key, privacy);
+                String description = type + ", privacy " + privacy;
+                for (int len = 0; len < token.length; len++) {
+                    checkMalformed(key, Arrays.copyOf(token, len), description + ", length " + len);
+                }
+                for (int i = 0; i < token.length; i++) {
+                    for (int value = 0; value < 256; value++) {
+                        byte[] modified = token.clone();
+                        modified[i] = (byte) value;
+                        checkMalformed(key, modified, description + ", byte " + i + " = " + value);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testInvalidBodyLength() throws Exception {
+        for (EncryptionType type : TYPES) {
+            EncryptionKey key = EncryptionHandler.random2Key(type);
+            byte[] token = wrap(key, false);
+            // The body has a confounder of 8 bytes and at least 1 byte of padding
+            int emptyLen = headerOffset(token) - 2 + 16 + new GssEncryptor(key).getCheckSumSize();
+            for (int len : new int[] {emptyLen - 1, emptyLen, emptyLen + 8, token[1] + 1}) {
+                token[1] = (byte) len;
+                GSSException e = assertThrows(GSSException.class,
+                    () -> unwrap(key, true, token, new MessageProp(0, false)));
+                assertThat(e.getMajor()).isEqualTo(GSSException.DEFECTIVE_TOKEN);
+            }
+        }
+    }
+
+    /**
+     * Even a peer with the key must not be able to cause other exceptions, so these tokens have a valid checksum.
+     */
+    @Test
+    public void testInvalidPadding() throws Exception {
+        for (EncryptionType type : TYPES) {
+            EncryptionKey key = EncryptionHandler.random2Key(type);
+            GssEncryptor encryptor = new GssEncryptor(key);
+            for (int padding = 0; padding < 256; padding++) {
+                byte[] token = wrap(key, false);
+                int offset = headerOffset(token);
+                int checkSumOffset = offset + 16;
+                int bodyOffset = checkSumOffset + encryptor.getCheckSumSize();
+                token[token.length - 1] = (byte) padding;
+                byte[] checkSum = encryptor.calculateCheckSum(null, Arrays.copyOfRange(token, offset, offset + 8),
+                    token, bodyOffset, token.length - bodyOffset, 0, false);
+                System.arraycopy(checkSum, 0, token, checkSumOffset, checkSum.length);
+                System.arraycopy(encryptor.encryptSequenceNumber(new byte[8], checkSum, true), 0,
+                    token, offset + 8, 8);
+
+                if (padding >= 1 && padding <= 8) {
+                    assertThat(unwrap(key, true, token, new MessageProp(0, false)))
+                        .hasSize(token.length - bodyOffset - 8 - padding);
+                } else {
+                    GSSException e = assertThrows(GSSException.class,
+                        () -> unwrap(key, true, token, new MessageProp(0, false)));
+                    assertThat(e.getMajor()).isEqualTo(GSSException.DEFECTIVE_TOKEN);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testShortMessages() throws Exception {
+        for (EncryptionType type : TYPES) {
+            EncryptionKey key = EncryptionHandler.random2Key(type);
+            for (boolean privacy : new boolean[] {true, false}) {
+                for (int len = 0; len <= MESSAGE.length; len++) {
+                    byte[] token = new WrapTokenV1(GssContextStub.create(key, true, true), MESSAGE, 0, len,
+                        new MessageProp(0, privacy)).wrap();
+                    assertThat(unwrap(key, true, token, new MessageProp(0, false)))
+                        .isEqualTo(Arrays.copyOf(MESSAGE, len));
+                }
+            }
         }
     }
 }
