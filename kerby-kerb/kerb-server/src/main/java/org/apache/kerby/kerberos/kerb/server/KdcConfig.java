@@ -180,4 +180,12 @@ public class KdcConfig extends Krb5Conf {
         return getString(
                 KdcConfigKey.PKINIT_IDENTITY, true, KDCDEFAULT);
     }
+
+    /**
+     * Get the size in bits of the smallest Diffie-Hellman group that PKINIT clients can use.
+     * @return the minimum size
+     */
+    public int getPkinitDhMinBits() {
+        return getInt(KdcConfigKey.PKINIT_DH_MIN_BITS, true, KDCDEFAULT);
+    }
 }

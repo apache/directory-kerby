@@ -263,7 +263,7 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
 
             DHPublicKey clientPubKey = null;
             try {
-                clientPubKey = client.init(DhGroup.MODP_GROUP2);
+                clientPubKey = client.init(DhGroup.MODP_GROUP14);
             } catch (Exception e) {
                 LOG.error("DiffieHellmanClient init with failure. " + e);
             }

@@ -44,7 +44,7 @@ public class ServerConfiguration {
     /**
      * The Diffie-Hellman group to use.
      */
-    private DHParameterSpec dhGroup = DhGroup.MODP_GROUP2;
+    private DHParameterSpec dhGroup = DhGroup.MODP_GROUP14;
 
     /**
      * Whether or not to reuse Diffie-Hellman keys.

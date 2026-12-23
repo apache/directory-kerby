@@ -165,6 +165,12 @@ sh bin/kinit.sh -conf [client-conf-dir] -n
 ```
 The resulting tickets will have the client name WELLKNOWN/ANONYMOUS@WELLKNOWN:ANONYMOUS.
 
+By default, the KDC requires a Diffie-Hellman group of at least 2048 bits. Kerby clients before 2.1.3 always use a 1024 bit
+group, which is weak. If they can't be upgraded yet, allow it in the [kdcdefaults] section of the KDC's kdc.conf file:
+```
+pkinit_dh_min_bits = 1024
+```
+
 #### 10. PKINIT with client certificates
 The KDC only accepts a client certificate if it can verify it, so the pkinit_anchors variable must also be set in the
 [kdcdefaults] section of the KDC's kdc.conf file. It lists the certificates of the authorities that issue the client

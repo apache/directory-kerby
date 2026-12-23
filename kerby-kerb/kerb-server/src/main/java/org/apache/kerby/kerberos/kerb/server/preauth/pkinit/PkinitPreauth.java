@@ -96,6 +96,7 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
             tmp.realm = kdcContext.getKdcRealm();
 
             tmp.identityOpts.setIdentity(pkinitIdentity);
+            tmp.pluginOpts.setDhMinBits(kdcContext.getConfig().getPkinitDhMinBits());
 
             pkinitContexts.put(kdcContext.getKdcRealm(), tmp);
         }
