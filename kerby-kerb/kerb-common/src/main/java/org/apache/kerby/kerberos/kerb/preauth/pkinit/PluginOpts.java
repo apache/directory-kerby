@@ -40,9 +40,9 @@ public class PluginOpts {
     private boolean usingRsa = false;
     // require CRL for a CA (default is false)
     private boolean requireCrlChecking = false;
-    // the size of the Diffie-Hellman key the client will attempt to use.
-    // The acceptable values are 1024, 2048, and 4096. The default is 1024.
-    private int dhMinBits = 1024;
+    // the minimum size of the Diffie-Hellman group the KDC accepts from a client.
+    // The acceptable values are 1024, 2048, and 4096. The default is 2048.
+    private int dhMinBits = 2048;
 
     public AlgorithmIdentifiers createSupportedCMSTypes() throws KrbException {
         AlgorithmIdentifiers cmsAlgorithms = new AlgorithmIdentifiers();

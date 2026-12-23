@@ -82,6 +82,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.crypto.interfaces.DHPublicKey;
+import javax.crypto.spec.DHParameterSpec;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
@@ -101,12 +102,14 @@ public class PkinitPreauthTest {
     private static final String SHA256 = "2.16.840.1.101.3.4.2.1";
     private static final String SHA256_WITH_RSA = "1.2.840.113549.1.1.11";
 
+    private MemoryIdentityBackend backend;
     private KdcConfig kdcConfig;
     private KdcHandler kdcHandler;
+    private DHParameterSpec dhGroup = DhGroup.MODP_GROUP14;
 
     @BeforeEach
     public void setUp() throws Exception {
-        MemoryIdentityBackend backend = new MemoryIdentityBackend();
+        backend = new MemoryIdentityBackend();
         backend.initialize();
         for (String name : new String[] {"krbtgt/" + REALM, "alice", "admin"}) {
             KrbIdentity identity = new KrbIdentity(name + "@" + REALM);
@@ -119,7 +122,10 @@ public class PkinitPreauthTest {
         kdcConfig.setString(KdcConfigKey.KDC_REALM, REALM);
         kdcConfig.setString(KdcConfigKey.PKINIT_IDENTITY, "pkinit/kdc-eku.pem");
         kdcConfig.setString(KdcConfigKey.PKINIT_ANCHORS, "FILE:pkinit/ca.pem");
+        startKdc();
+    }
 
+    private void startKdc() throws Exception {
         KdcContext kdcContext = new KdcContext(new KdcSetting(kdcConfig, null));
         kdcContext.setIdentityService(backend);
         PreauthHandler preauthHandler = new PreauthHandler();
@@ -206,6 +212,22 @@ public class PkinitPreauthTest {
                 sign(new byte[] {1, 2, 3}, "alice", "alice"))), KrbErrorCode.KDC_ERR_INVALID_SIG);
     }
 
+    @Test
+    public void testDhGroupTooSmall() throws Exception {
+        dhGroup = DhGroup.MODP_GROUP2;
+        assertRejected(request("alice", "alice"), KrbErrorCode.KDC_ERR_DH_KEY_PARAMETERS_NOT_ACCEPTED);
+    }
+
+    @Test
+    public void testAllowSmallDhGroup() throws Exception {
+        kdcConfig.setInt(KdcConfigKey.PKINIT_DH_MIN_BITS, 1024);
+        startKdc();
+        dhGroup = DhGroup.MODP_GROUP2;
+        assertIssued(request("alice", "alice"), "alice");
+        dhGroup = DhGroup.MODP_GROUP14;
+        assertIssued(request("alice", "alice"), "alice");
+    }
+
     private static void assertIssued(KrbMessage reply, String client) {
         assertThat(reply).isInstanceOf(AsRep.class);
         assertThat(((AsRep) reply).getCname().getNameStrings()).containsExactly(client);
@@ -244,7 +266,7 @@ public class PkinitPreauthTest {
         return KrbCodec.decodeMessage(reply);
     }
 
-    private static AuthPack authPack(KdcReqBody body) throws Exception {
+    private AuthPack authPack(KdcReqBody body) throws Exception {
         PkAuthenticator authenticator = new PkAuthenticator();
         authenticator.setCusec(0);
         authenticator.setCtime(KerberosTime.now());
@@ -252,7 +274,7 @@ public class PkinitPreauthTest {
         authenticator.setPaChecksum(
                 CheckSumUtil.makeCheckSum(CheckSumType.NIST_SHA, KrbCodec.encode(body)).getChecksum());
 
-        DHPublicKey publicKey = new DiffieHellmanClient().init(DhGroup.MODP_GROUP14);
+        DHPublicKey publicKey = new DiffieHellmanClient().init(dhGroup);
         DhParameter parameter = new DhParameter();
         parameter.setP(publicKey.getParams().getP());
         parameter.setG(publicKey.getParams().getG());

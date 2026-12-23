@@ -44,6 +44,7 @@ public class KdcConfigLoadTest {
         assertThat(kdcConfig.getKdcRealm()).isEqualTo("TEST.COM");
         assertThat(kdcConfig.isRestrictAnonymousToTgt()).isTrue();
         assertThat(kdcConfig.getKdcMaxDgramReplySize()).isEqualTo(4096);
+        assertThat(kdcConfig.getPkinitDhMinBits()).isEqualTo(1024);
     }
 
     @Test
@@ -69,5 +70,6 @@ public class KdcConfigLoadTest {
         assertThat(kdcConfig.getKdcRealm()).isEqualTo(
                 KdcConfigKey.KDC_REALM.getDefaultValue()
         );
+        assertThat(kdcConfig.getPkinitDhMinBits()).isEqualTo(2048);
     }
 }

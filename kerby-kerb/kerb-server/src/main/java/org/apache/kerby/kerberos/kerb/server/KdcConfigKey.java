@@ -53,7 +53,8 @@ public enum KdcConfigKey implements ConfigKey {
     TOKEN_DECRYPTION_KEYS(),
     TOKEN_ISSUERS(),
     PKINIT_IDENTITY(null),
-    PKINIT_ANCHORS(null);
+    PKINIT_ANCHORS(null),
+    PKINIT_DH_MIN_BITS(2048);
 
     private Object defaultValue;
 
