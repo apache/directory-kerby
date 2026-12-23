@@ -73,6 +73,9 @@ public enum CheckSumType implements EnumType {
     /** Defined in RFC 6803, section 9 */
     CMAC_CAMELLIA256    (0x0012, "cmac-camellia256", "CMAC Camellia256 key"),
 
+    /** Defined in RFC 4121, section 4.1.1 */
+    GSSAPI              (0x8003, "gssapi", "GSS-API authenticator checksum"),
+
     //Microsoft netlogon cksumtype
     MD5_HMAC_ARCFOUR    (-137, "md5-hmac-rc4", "Microsoft MD5 HMAC"),
 

@@ -290,7 +290,8 @@ public class GssContext implements GSSContextSpi {
                 CredUtils.addCredentialToSubject(ticket);
             }
 
-            ApRequest apRequest = new ApRequest(clientPrincipal, sgtTicket);
+            ApRequest apRequest = new ApRequest(clientPrincipal, sgtTicket,
+                    GssChecksum.create(channelBinding, getChecksumFlags()));
             try {
                 outApReq = apRequest.getApReq();
             } catch (KrbException e) {
@@ -320,6 +321,15 @@ public class GssContext implements GSSContextSpi {
             ctxState = STATE_ESTABLISHED;
         }
         return ret;
+    }
+
+    private int getChecksumFlags() {
+        // Delegation is not implemented, so its flag is never set
+        return (getMutualAuthState() ? GssChecksum.FLAG_MUTUAL : 0)
+                | (getReplayDetState() ? GssChecksum.FLAG_REPLAY : 0)
+                | (getSequenceDetState() ? GssChecksum.FLAG_SEQUENCE : 0)
+                | (getConfState() ? GssChecksum.FLAG_CONF : 0)
+                | (getIntegState() ? GssChecksum.FLAG_INTEG : 0);
     }
 
     private void setupInitiatorContext(SgtTicket sgt, ApRequest apRequest) throws GSSException {
@@ -451,6 +461,7 @@ public class GssContext implements GSSContextSpi {
         } catch (KrbException e) {
             throw new GSSException(GSSException.UNAUTHORIZED, -1, "ApReq verification failed: " + e.getMessage());
         }
+        GssChecksum.verifyChannelBinding(apReq.getAuthenticator().getCksum(), channelBinding);
 
         ApResponse apResponse = new ApResponse(apReq);
         ApRep apRep;

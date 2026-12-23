@@ -27,6 +27,7 @@ import org.apache.kerby.kerberos.kerb.type.ap.ApOption;
 import org.apache.kerby.kerberos.kerb.type.ap.ApOptions;
 import org.apache.kerby.kerberos.kerb.type.ap.ApReq;
 import org.apache.kerby.kerberos.kerb.type.ap.Authenticator;
+import org.apache.kerby.kerberos.kerb.type.base.CheckSum;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptedData;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.HostAddresses;
@@ -56,6 +57,7 @@ public class ApRequest {
     private SgtTicket sgtTicket;
     private ApReq apReq;
     private EnumSet<ApOption> flags;
+    private CheckSum checkSum;
 
     public ApRequest(PrincipalName clientPrincipal, SgtTicket sgtTicket) {
         this(clientPrincipal, sgtTicket, EnumSet.of(ApOption.USE_SESSION_KEY));
@@ -65,6 +67,16 @@ public class ApRequest {
         this.clientPrincipal = clientPrincipal;
         this.sgtTicket = sgtTicket;
         this.flags = flags;
+    }
+
+    /**
+     * @param clientPrincipal the client principal
+     * @param sgtTicket the service ticket
+     * @param checkSum the application checksum to put in the authenticator
+     */
+    public ApRequest(PrincipalName clientPrincipal, SgtTicket sgtTicket, CheckSum checkSum) {
+        this(clientPrincipal, sgtTicket);
+        this.checkSum = checkSum;
     }
 
     public ApReq getApReq() throws KrbException {
@@ -114,6 +126,9 @@ public class ApRequest {
         authenticator.setSeqNumber(RANDOM.nextInt() & 0x3FFFFFFF);
         if (flags.contains(ApOption.USE_SESSION_KEY)) {
             authenticator.setSubKey(sgtTicket.getSessionKey());
+        }
+        if (checkSum != null) {
+            authenticator.setCksum(checkSum);
         }
 
         return authenticator;

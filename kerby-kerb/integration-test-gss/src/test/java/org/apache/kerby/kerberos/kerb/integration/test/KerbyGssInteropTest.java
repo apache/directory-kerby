@@ -21,6 +21,7 @@ package org.apache.kerby.kerberos.kerb.integration.test;
 
 import org.apache.kerby.kerberos.kerb.gss.KerbyGssProvider;
 import org.apache.kerby.kerberos.kerb.server.LoginTestBase;
+import org.ietf.jgss.ChannelBinding;
 import org.ietf.jgss.GSSContext;
 import org.ietf.jgss.GSSCredential;
 import org.ietf.jgss.GSSException;
@@ -32,15 +33,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.security.auth.Subject;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Checks that a Kerby GSS-API acceptor works with an initiator that uses the
- * JDK's own Kerberos mechanism.
+ * Checks that the Kerby GSS-API mechanism works with itself and with the JDK's
+ * own Kerberos mechanism on the other side.
  */
 public class KerbyGssInteropTest extends LoginTestBase {
     private Oid krb5Oid;
@@ -159,5 +162,77 @@ public class KerbyGssInteropTest extends LoginTestBase {
         assertAcceptorNames(acceptor);
         exchange(initiator, acceptor);
         exchange(acceptor, initiator);
+    }
+
+    @Test
+    public void testKerbyInitiatorWithJdkAcceptor() throws Exception {
+        GSSContext initiator = createInitiator(kerbyManager);
+        GSSContext acceptor = createAcceptor(jdkManager);
+        establish(initiator, acceptor);
+        assertThat(acceptor.getSrcName().toString()).isEqualTo(getClientPrincipal());
+        exchange(initiator, acceptor);
+        exchange(acceptor, initiator);
+    }
+
+    private static ChannelBinding binding(String data) throws Exception {
+        return new ChannelBinding(data.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void establish(GSSManager initiatorManager, ChannelBinding initiatorBinding,
+                           GSSManager acceptorManager, ChannelBinding acceptorBinding) throws Exception {
+        GSSContext initiator = createInitiator(initiatorManager);
+        if (initiatorBinding != null) {
+            initiator.setChannelBinding(initiatorBinding);
+        }
+        GSSContext acceptor = createAcceptor(acceptorManager);
+        if (acceptorBinding != null) {
+            acceptor.setChannelBinding(acceptorBinding);
+        }
+        establish(initiator, acceptor);
+        exchange(initiator, acceptor);
+    }
+
+    private void assertBadBindings(GSSManager initiatorManager, ChannelBinding initiatorBinding,
+                                   GSSManager acceptorManager, ChannelBinding acceptorBinding) {
+        GSSException e = assertThrows(GSSException.class,
+            () -> establish(initiatorManager, initiatorBinding, acceptorManager, acceptorBinding));
+        assertThat(e.getMajor()).as(e.toString()).isEqualTo(GSSException.BAD_BINDINGS);
+    }
+
+    private void checkChannelBindings(GSSManager initiator, GSSManager acceptor) throws Exception {
+        InetAddress ipv4 = InetAddress.getByName("192.0.2.1");
+        InetAddress ipv6 = InetAddress.getByName("2001:db8::1");
+        byte[] data = "data".getBytes(StandardCharsets.UTF_8);
+
+        // The same bindings on both sides
+        establish(initiator, binding("tls"), acceptor, binding("tls"));
+        establish(initiator, new ChannelBinding(ipv4, ipv6, data),
+            acceptor, new ChannelBinding(ipv4, ipv6, data));
+        establish(initiator, new ChannelBinding(ipv6, ipv4, null),
+            acceptor, new ChannelBinding(ipv6, ipv4, null));
+
+        // An acceptor without bindings ignores those of the initiator
+        establish(initiator, binding("tls"), acceptor, null);
+
+        // Different or missing bindings
+        assertBadBindings(initiator, binding("tls"), acceptor, binding("other"));
+        assertBadBindings(initiator, new ChannelBinding(ipv4, ipv6, data),
+            acceptor, new ChannelBinding(ipv4, ipv4, data));
+        assertBadBindings(initiator, null, acceptor, binding("tls"));
+    }
+
+    @Test
+    public void testChannelBindingsKerbyWithKerby() throws Exception {
+        checkChannelBindings(kerbyManager, kerbyManager);
+    }
+
+    @Test
+    public void testChannelBindingsJdkWithKerby() throws Exception {
+        checkChannelBindings(jdkManager, kerbyManager);
+    }
+
+    @Test
+    public void testChannelBindingsKerbyWithJdk() throws Exception {
+        checkChannelBindings(kerbyManager, jdkManager);
     }
 }
