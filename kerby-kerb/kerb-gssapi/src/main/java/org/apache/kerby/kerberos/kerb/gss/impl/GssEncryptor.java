@@ -331,11 +331,19 @@ public class GssEncryptor {
     }
 
     private byte[] encryptDataArcFourHmac(byte[] data, byte[] key, byte[] seqNum, boolean encrypt) throws GSSException {
-        byte[] dataKey = new byte[key.length];
-        for (int i = 0; i <= 15; i++) {
-            dataKey[i] = (byte) (key[i] ^ 0xF0);
+        return encryptArcFourHmac(data, getSealKey(key), seqNum, encrypt);
+    }
+
+    /**
+     * Derive the key that encrypts the data of DES (RFC 1964) and RC4 (RFC 4757) Wrap tokens.
+     * The checksum and the sequence number use the context key itself.
+     */
+    private static byte[] getSealKey(byte[] key) {
+        byte[] sealKey = new byte[key.length];
+        for (int i = 0; i < key.length; i++) {
+            sealKey[i] = (byte) (key[i] ^ 0xF0);
         }
-        return encryptArcFourHmac(data, dataKey, seqNum, encrypt);
+        return sealKey;
     }
 
     public byte[] encryptTokenV1(byte[] confounder, byte[] data, int offset, int len,
@@ -375,6 +383,9 @@ public class GssEncryptor {
 
             int keySize = handler.keySize();
             byte[] key = getKeyBytesWithLength(keySize);
+            if (sealAlg == GssTokenV1.SEAL_ALG_DES) {
+                key = getSealKey(key);
+            }
             if (encrypt) {
                 return handler.encryptRaw(toProc, key, GssTokenV1.KG_USAGE_SEAL);
             } else {
