@@ -28,6 +28,7 @@ import org.apache.kerby.kerberos.kerb.client.impl.InternalKrbClient;
 import org.apache.kerby.kerberos.kerb.type.kdc.EncAsRepPart;
 import org.apache.kerby.kerberos.kerb.type.ticket.SgtTicket;
 import org.apache.kerby.kerberos.kerb.type.ticket.TgtTicket;
+import org.apache.kerby.util.SecureFileUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -247,19 +248,11 @@ public class KrbClientBase {
     public void storeTicket(TgtTicket tgtTicket,
                             File ccacheFile) throws KrbException {
         LOG.info("Storing the tgt to the credential cache file.");
-        if (!ccacheFile.exists()) {
-            createCacheFile(ccacheFile);
-        }
-        if (ccacheFile.exists() && ccacheFile.canWrite()) {
-            CredentialCache cCache = new CredentialCache(tgtTicket);
-            try {
-                cCache.store(ccacheFile);
-            } catch (IOException e) {
-                throw new KrbException("Failed to store tgt", e);
-            }
-        } else {
-            throw new IllegalArgumentException("Invalid ccache file, "
-                    + "not exist or writable: " + ccacheFile.getAbsolutePath());
+        checkCacheFileWritable(ccacheFile);
+        try {
+            new CredentialCache(tgtTicket).store(ccacheFile);
+        } catch (IOException e) {
+            throw new KrbException("Failed to store tgt", e);
         }
     }
 
@@ -271,34 +264,25 @@ public class KrbClientBase {
      */
     public void storeTicket(SgtTicket sgtTicket, File ccacheFile) throws KrbException {
         LOG.info("Storing the sgt to the credential cache file.");
-        boolean createCache = !ccacheFile.exists() || ccacheFile.length() == 0;
+        checkCacheFileWritable(ccacheFile);
+        try {
+            CredentialCache cCache;
 
-        if (createCache) {
-            createCacheFile(ccacheFile);
-        }
-
-        if (ccacheFile.exists() && ccacheFile.canWrite()) {
-            try {
-                CredentialCache cCache;
-
-                if (!createCache) {
-                    cCache = new CredentialCache();
-                    cCache.load(ccacheFile);
-                    cCache.addCredential(new Credential(sgtTicket, sgtTicket.getClientPrincipal()));
-                } else {
-                    //Remind: contructor sets the cCache client principal from the sgtTicket one
-                    cCache = new CredentialCache(sgtTicket);
-                }
-
-                cCache.store(ccacheFile);
-            } catch (IOException e) {
-                throw new KrbException("Failed to store sgt", e);
+            if (ccacheFile.length() > 0) {
+                // Don't merge into a cache that another user may have planted
+                SecureFileUtil.checkOwnedByCurrentUser(ccacheFile);
+                cCache = new CredentialCache();
+                cCache.load(ccacheFile);
+                cCache.addCredential(new Credential(sgtTicket, sgtTicket.getClientPrincipal()));
+            } else {
+                //Remind: contructor sets the cCache client principal from the sgtTicket one
+                cCache = new CredentialCache(sgtTicket);
             }
-        } else {
-            throw new IllegalArgumentException("Invalid ccache file, "
-                    + "not exist or writable: " + ccacheFile.getAbsolutePath());
-        }
 
+            cCache.store(ccacheFile);
+        } catch (IOException e) {
+            throw new KrbException("Failed to store sgt", e);
+        }
     }
 
     /**
@@ -309,41 +293,18 @@ public class KrbClientBase {
      */
     public void renewTicket(SgtTicket sgtTicket, File ccacheFile) throws KrbException {
         LOG.info("Renewing the ticket to the credential cache file.");
-        if (!ccacheFile.exists()) {
-            createCacheFile(ccacheFile);
-        }
-        if (ccacheFile.exists() && ccacheFile.canWrite()) {
-            CredentialCache cCache = new CredentialCache(sgtTicket);
-            try {
-                cCache.store(ccacheFile);
-            } catch (IOException e) {
-                throw new KrbException("Failed to renew ticket", e);
-            }
-        } else {
-            throw new IllegalArgumentException("Invalid ccache file, "
-                + "not exist or writable: " + ccacheFile.getAbsolutePath());
+        checkCacheFileWritable(ccacheFile);
+        try {
+            new CredentialCache(sgtTicket).store(ccacheFile);
+        } catch (IOException e) {
+            throw new KrbException("Failed to renew ticket", e);
         }
     }
 
-    /**
-     * Create the specified credential cache file.
-     */
-    private void createCacheFile(File ccacheFile) throws KrbException {
-        try {
-            if (!ccacheFile.createNewFile()) {
-                throw new KrbException("Failed to create ccache file "
-                    + ccacheFile.getAbsolutePath());
-            }
-            // Restrict to owner-only (0600) to protect credential cache contents
-            ccacheFile.setReadable(false, false);
-            ccacheFile.setWritable(false, false);
-            ccacheFile.setReadable(true, true);
-            if (!ccacheFile.setWritable(true, true)) {
-                throw new KrbException("Cache file is not writable.");
-            }
-        } catch (IOException e) {
-            throw new KrbException("Failed to create ccache file "
-                + ccacheFile.getAbsolutePath(), e);
+    private static void checkCacheFileWritable(File ccacheFile) {
+        if (ccacheFile.exists() && !ccacheFile.canWrite()) {
+            throw new IllegalArgumentException("Invalid ccache file, "
+                    + "not writable: " + ccacheFile.getAbsolutePath());
         }
     }
 

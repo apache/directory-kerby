@@ -23,7 +23,9 @@ import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.ticket.SgtTicket;
 import org.apache.kerby.kerberos.kerb.type.ticket.TgtTicket;
 import org.apache.kerby.kerberos.kerb.type.ticket.Ticket;
+import org.apache.kerby.util.SecureFileUtil;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -85,11 +87,15 @@ public class CredentialCache implements KrbCredentialCache {
         }
     }
 
+    /**
+     * Store the credential cache, replacing any existing file or symbolic link. The
+     * resulting file is accessible by the current user only.
+     */
     @Override
     public void store(File ccacheFile) throws IOException {
-        try (OutputStream outputStream = Files.newOutputStream(ccacheFile.toPath())) {
-            store(outputStream);
-        }
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        store(outputStream);
+        SecureFileUtil.writeOwnerOnly(ccacheFile, outputStream.toByteArray());
     }
 
     @Override

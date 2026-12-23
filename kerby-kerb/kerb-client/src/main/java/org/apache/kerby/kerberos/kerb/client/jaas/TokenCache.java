@@ -20,14 +20,12 @@
 package org.apache.kerby.kerberos.kerb.client.jaas;
 
 
-import org.apache.commons.io.output.FileWriterWithEncoding;
-import org.apache.kerby.kerberos.kerb.KrbException;
+import org.apache.kerby.util.SecureFileUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
@@ -77,32 +75,15 @@ public class TokenCache {
     }
 
     /**
-     * Write the token string to token cache file.
+     * Write the token string to token cache file, replacing any existing file or symbolic
+     * link. The resulting file is accessible by the current user only.
      *
      * @param token The token string
+     * @param tokenCacheFile The file to store the token in
+     * @throws IOException If the token can't be stored
      */
     public static void writeToken(String token, String tokenCacheFile) throws IOException {
-        File cacheFile = new File(tokenCacheFile);
-
-        try (Writer writer = new FileWriterWithEncoding(cacheFile, StandardCharsets.UTF_8)) {
-            writer.write(token);
-            writer.flush();
-            // sets read-write permissions to owner only
-            cacheFile.setReadable(false, false);
-            cacheFile.setReadable(true, true);
-            if (!cacheFile.setWritable(true, true)) {
-                throw new KrbException("Cache file is not readable.");
-            }
-        } catch (IOException ioe) {
-            // if case of any error we just delete the cache, if user-only
-            // write permissions are not properly set a security exception
-            // is thrown and the file will be deleted.
-            if (cacheFile.delete()) {
-                System.err.println("Cache file is deleted.");
-            }
-        } catch (KrbException e) {
-            LOG.error("Failed to write token to cache File. " + e.toString());
-        }
+        SecureFileUtil.writeOwnerOnly(new File(tokenCacheFile), token.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
