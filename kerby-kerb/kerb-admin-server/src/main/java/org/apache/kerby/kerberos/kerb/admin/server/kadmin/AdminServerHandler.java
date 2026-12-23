@@ -20,6 +20,7 @@
 package org.apache.kerby.kerberos.kerb.admin.server.kadmin;
 
 import org.apache.kerby.kerberos.kerb.KrbException;
+import org.apache.kerby.kerberos.kerb.admin.kadmin.local.AdminHelper;
 import org.apache.kerby.kerberos.kerb.admin.kadmin.local.LocalKadmin;
 import org.apache.kerby.kerberos.kerb.admin.kadmin.local.LocalKadminImpl;
 import org.apache.kerby.kerberos.kerb.admin.message.AddPrincipalRep;
@@ -35,6 +36,7 @@ import org.apache.kerby.kerberos.kerb.admin.message.ExportKeytabRep;
 import org.apache.kerby.kerberos.kerb.admin.message.ChangePasswordRep;
 import org.apache.kerby.kerberos.kerb.admin.message.IdentityInfoCode;
 import org.apache.kerby.kerberos.kerb.admin.message.GetPrincipalRep;
+import org.apache.kerby.kerberos.kerb.keytab.Keytab;
 import org.apache.kerby.kerberos.kerb.request.KrbIdentity;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
@@ -45,11 +47,10 @@ import org.xnio.sasl.SaslWrapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -243,16 +244,10 @@ public class AdminServerHandler {
             List<String> princList = stringToList(principals);
             if (princList.size() != 0) {
                 LOG.info("Exporting keytab file for " + principals + "...");
-                File tempDir = Files.createTempDirectory("ktadd").toFile();
-                File keytabFile = new File(tempDir, princList.get(0)
-                        .replace('/', '-')
-                        .replace('*', '-')
-                        .replace('?', '-')
-                        + ".keytab");
                 try {
-                    localKadmin.exportKeytab(keytabFile, princList);
-                    LOG.info("Create keytab file for principals successfully.");
-                    ByteBuffer responseMessage = infoPackageTool(keytabFile, "exportKeytab");
+                    byte[] keytabBytes = exportKeytabToBytes(localKadmin, princList);
+                    LOG.info("Export keytab for principals successfully.");
+                    ByteBuffer responseMessage = infoPackageTool(keytabBytes, "exportKeytab");
                     return responseMessage;
                 } catch (KrbException e) {
                     String error = "Failed to export keytab. " + e.toString();
@@ -268,6 +263,26 @@ public class AdminServerHandler {
         String error = "Failed to export keytab.";
         ByteBuffer responseError = infoPackageTool(error, "exportKeytab");
         return responseError;
+    }
+
+    /**
+     * Serialize the keys of the given principals in memory, so that the key material
+     * is never written to the file system of the admin server.
+     */
+    private byte[] exportKeytabToBytes(LocalKadmin localKadmin, List<String> principals)
+            throws KrbException, IOException {
+        Keytab keytab = new Keytab();
+        for (String principal : principals) {
+            KrbIdentity identity = localKadmin.getPrincipal(principal);
+            if (identity == null) {
+                throw new KrbException("Can not find the identity for principal " + principal);
+            }
+            AdminHelper.exportToKeytab(keytab, identity);
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        keytab.store(output);
+        return output.toByteArray();
     }
 
     private ByteBuffer handleChangePwdReq(LocalKadmin localKadmin, XdrFieldInfo[] fieldInfos) throws IOException {
@@ -340,7 +355,7 @@ public class AdminServerHandler {
         return KadminCode.encodeWrapMessage(adminMessage, getSaslServerWrapper());
     }
     
-    private ByteBuffer infoPackageTool(File keytabFile, String dealType) throws IOException {
+    private ByteBuffer infoPackageTool(byte[] keytabBytes, String dealType) throws IOException {
         AdminMessage adminMessage = null;
         XdrFieldInfo[] xdrFieldInfos = new XdrFieldInfo[3];
         if ("exportKeytab".equals(dealType)) {
@@ -349,7 +364,7 @@ public class AdminServerHandler {
         }
         
         xdrFieldInfos[1] = new XdrFieldInfo(1, XdrDataType.INTEGER, 1);
-        xdrFieldInfos[2] = new XdrFieldInfo(2, XdrDataType.BYTES, Files.readAllBytes(keytabFile.toPath()));
+        xdrFieldInfos[2] = new XdrFieldInfo(2, XdrDataType.BYTES, keytabBytes);
 
         KeytabMessageCode value = new KeytabMessageCode(xdrFieldInfos);
         adminMessage.setMessageBuffer(ByteBuffer.wrap(value.encode()));
