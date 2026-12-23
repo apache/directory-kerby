@@ -26,6 +26,8 @@ import org.apache.kerby.kerberos.kerb.crypto.CheckSumTypeHandler;
 import org.apache.kerby.kerberos.kerb.crypto.EncTypeHandler;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.provider.Md5Provider;
+import org.apache.kerby.kerberos.kerb.crypto.enc.EncryptProvider;
+import org.apache.kerby.kerberos.kerb.crypto.enc.provider.Des3Provider;
 import org.apache.kerby.kerberos.kerb.crypto.enc.provider.DesProvider;
 import org.apache.kerby.kerberos.kerb.crypto.enc.provider.Rc4Provider;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSumType;
@@ -80,7 +82,7 @@ public class GssEncryptor {
         } else if (encKeyType == EncryptionType.ARCFOUR_HMAC) {
             sgnAlg = GssTokenV1.SGN_ALG_RC4_HMAC;
             sealAlg = GssTokenV1.SEAL_ALG_RC4_HMAC;
-            checkSumSize = 16;
+            checkSumSize = 8; // only the first 8 bytes of the checksum are used
             isArcFourHmac = true;
         } else {
             throw new GSSException(GSSException.FAILURE, -1,
@@ -239,7 +241,7 @@ public class GssEncryptor {
                     chksumType = CheckSumType.HMAC_SHA1_DES3_KD;
                     break;
                 case GssTokenV1.SGN_ALG_RC4_HMAC:
-                    chksumType = CheckSumType.MD5_HMAC_ARCFOUR;
+                    chksumType = CheckSumType.HMAC_MD5_ARCFOUR;
                     if (isMic) {
                         keyUsage = GssTokenV1.KG_USAGE_MS_SIGN;
                     }
@@ -252,7 +254,7 @@ public class GssEncryptor {
             handler = CheckSumHandler.getCheckSumHandler(chksumType);
             keySize = handler.keySize();
             key = getKeyBytesWithLength(keySize);
-            ret = handler.checksumWithKey(toProc, toOffset, toLen, key, keyUsage);
+            ret = getFirstBytes(handler.checksumWithKey(toProc, toOffset, toLen, key, keyUsage), checkSumSize);
         } catch (KrbException e) {
             throw new GSSException(GSSException.FAILURE, -1,
                     "Exception in checksum calculation sgnAlg = " + sgnAlg + " : " + e.getMessage());
@@ -262,22 +264,13 @@ public class GssEncryptor {
 
     public byte[] encryptSequenceNumber(byte[] seqBytes, byte[] ivSrc, boolean encrypt)
             throws GSSException {
-        EncTypeHandler handler;
         try {
             switch (sgnAlg) {
                 case GssTokenV1.SGN_ALG_DES_MAC_MD5:
                 case GssTokenV1.SGN_ALG_DES_MAC:
-                    DesProvider desProvider = new DesProvider();
-                    byte[] data = seqBytes.clone();
-                    if (encrypt) {
-                        desProvider.encrypt(encKeyBytes, ivSrc, data);
-                    } else {
-                        desProvider.decrypt(encKeyBytes, ivSrc, data);
-                    }
-                    return data;
+                    return encryptCbc(new DesProvider(), encKeyBytes, getFirstBytes(ivSrc, 8), seqBytes, encrypt);
                 case GssTokenV1.SGN_ALG_HMAC_SHA1_DES3_KD:
-                    handler = EncryptionHandler.getEncHandler(EncryptionType.DES3_CBC_SHA1_KD);
-                    break;
+                    return encryptCbc(new Des3Provider(), encKeyBytes, getFirstBytes(ivSrc, 8), seqBytes, encrypt);
                 case GssTokenV1.SGN_ALG_RC4_HMAC:
                     return encryptArcFourHmac(seqBytes, getKeyBytesWithLength(16), getFirstBytes(ivSrc, 8), encrypt);
                 case GssTokenV1.SGN_ALG_MD25:
@@ -285,19 +278,25 @@ public class GssEncryptor {
                 default:
                     throw new GSSException(GSSException.FAILURE, -1, "EncSeq not implemented for sgnAlg=" + sgnAlg);
             }
-            int keySize = handler.keySize();
-            byte[] key = getKeyBytesWithLength(keySize);
-            int ivLen = handler.encProvider().blockSize();
-            byte[] iv = getFirstBytes(ivSrc, ivLen);
-            if (encrypt) {
-                return handler.encryptRaw(seqBytes, key, iv, GssTokenV1.KG_USAGE_SEQ);
-            } else {
-                return handler.decryptRaw(seqBytes, key, iv, GssTokenV1.KG_USAGE_SEQ);
-            }
         } catch (KrbException e) {
             throw new GSSException(GSSException.FAILURE, -1,
                     "Exception in encrypt seq number sgnAlg = " + sgnAlg + " : " + e.getMessage());
         }
+    }
+
+    /**
+     * Encrypt or decrypt with DES or triple DES. Triple DES uses the context key itself as well. No key is
+     * derived from it, although the name of the algorithm (DES3-KD) suggests that.
+     */
+    private static byte[] encryptCbc(EncryptProvider provider, byte[] key, byte[] iv, byte[] data, boolean encrypt)
+            throws KrbException {
+        byte[] ret = data.clone();
+        if (encrypt) {
+            provider.encrypt(key, iv, ret);
+        } else {
+            provider.decrypt(key, iv, ret);
+        }
+        return ret;
     }
 
     private byte[] getHmacMd5(byte[] key, byte[] salt) throws GSSException {
@@ -366,30 +365,16 @@ public class GssEncryptor {
                 System.arraycopy(data, offset, toProc, 0, len);
             }
         }
-        EncTypeHandler handler;
         try {
             switch (sealAlg) {
                 case GssTokenV1.SEAL_ALG_DES:
-                    handler = EncryptionHandler.getEncHandler(EncryptionType.DES_CBC_MD5);
-                    break;
+                    return encryptCbc(new DesProvider(), getSealKey(encKeyBytes), IV_ZEROR_8B, toProc, encrypt);
                 case GssTokenV1.SEAL_ALG_DES3_KD:
-                    handler = EncryptionHandler.getEncHandler(EncryptionType.DES3_CBC_SHA1_KD);
-                    break;
+                    return encryptCbc(new Des3Provider(), encKeyBytes, IV_ZEROR_8B, toProc, encrypt);
                 case GssTokenV1.SEAL_ALG_RC4_HMAC:
                     return encryptDataArcFourHmac(toProc, getKeyBytesWithLength(16), seqNumber, encrypt);
                 default:
                     throw new GSSException(GSSException.FAILURE, -1, "Unknown encryption type sealAlg = " + sealAlg);
-            }
-
-            int keySize = handler.keySize();
-            byte[] key = getKeyBytesWithLength(keySize);
-            if (sealAlg == GssTokenV1.SEAL_ALG_DES) {
-                key = getSealKey(key);
-            }
-            if (encrypt) {
-                return handler.encryptRaw(toProc, key, GssTokenV1.KG_USAGE_SEAL);
-            } else {
-                return handler.decryptRaw(toProc, key, GssTokenV1.KG_USAGE_SEAL);
             }
         } catch (KrbException e) {
             throw new GSSException(GSSException.FAILURE, -1,
