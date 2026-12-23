@@ -19,7 +19,9 @@
  */
 package org.apache.kerby.kerberos.kerb.integration.test;
 
+import javax.security.auth.Subject;
 import java.io.IOException;
+import java.security.PrivilegedAction;
 
 /**
  * Making it runnable because the server will be launched in a separate thread
@@ -43,8 +45,16 @@ public abstract class AppServer implements Runnable {
         }
     }
 
-    public synchronized void start() {
-        new Thread(this).start();
+    /**
+     * Start the server in a new thread that runs as the given subject. From
+     * Java 24 a new thread does not inherit the subject of the thread that
+     * started it.
+     */
+    public synchronized void start(final Subject subject) {
+        new Thread(() -> Subject.doAs(subject, (PrivilegedAction<Void>) () -> {
+            run();
+            return null;
+        })).start();
     }
 
     public synchronized void stop() {

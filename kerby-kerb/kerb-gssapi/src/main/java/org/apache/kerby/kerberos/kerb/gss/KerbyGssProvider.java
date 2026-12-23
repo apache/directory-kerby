@@ -23,7 +23,14 @@ import java.security.AccessController;
 import java.security.PrivilegedAction;
 
 /**
- * Proivder is used to register the implementation of gssapi mechanism into the system
+ * Provider is used to register the implementation of gssapi mechanism into the system.
+ *
+ * The mechanism uses JDK-internal classes. From Java 17 these JVM options are
+ * needed to give it access to them:
+ * <pre>
+ * --add-exports java.security.jgss/sun.security.jgss=ALL-UNNAMED
+ * --add-exports java.security.jgss/sun.security.jgss.spi=ALL-UNNAMED
+ * </pre>
  */
 public final class KerbyGssProvider extends java.security.Provider {
     private static final long serialVersionUID = 3787378212107821987L;

@@ -49,6 +49,7 @@ import javax.security.auth.kerberos.KerberosTicket;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.security.Provider;
 
@@ -299,7 +300,7 @@ public class GssContext implements GSSContextSpi {
                 ByteBuffer outBuffer = ByteBuffer.allocate(outApReq.encodingLength() + 2);
                 outBuffer.put(MSG_AP_REQ);
                 outApReq.encode(outBuffer);
-                outBuffer.flip();
+                ((Buffer) outBuffer).flip(); // the cast keeps this working on Java 8
                 ret = outBuffer.array();
             } catch (IOException e) {
                 throw new GSSException(GSSException.FAILURE, -1, "Generate ApReq bytes failed: " + e.getMessage());
@@ -487,7 +488,7 @@ public class GssContext implements GSSContextSpi {
             ByteBuffer outBuffer = ByteBuffer.allocate(apRep.encodingLength() + 2);
             outBuffer.put(MSG_AP_REP);
             apRep.encode(outBuffer);
-            outBuffer.flip();
+            ((Buffer) outBuffer).flip(); // the cast keeps this working on Java 8
             ret = outBuffer.array();
         } catch (IOException e) {
             throw new GSSException(GSSException.FAILURE, -1, "Generate ApRep bytes failed:" + e.getMessage());

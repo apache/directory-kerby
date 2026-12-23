@@ -32,8 +32,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.security.AccessControlContext;
 import java.security.AccessController;
-import java.security.PrivilegedActionException;
-import java.security.PrivilegedExceptionAction;
+import java.security.PrivilegedAction;
 import java.util.Set;
 
 /**
@@ -43,24 +42,56 @@ public class CredUtils {
 
     private static final Logger LOG = LoggerFactory.getLogger(CredUtils.class);
 
-    public static <T> Set<T> getContextPrivateCredentials(Class<T> credentialType, AccessControlContext acc) {
-        Subject subject = Subject.getSubject(acc);
-        Set<T> creds = subject.getPrivateCredentials(credentialType);
-        return creds;
+    // Subject.current() replaces Subject.getSubject(), which no longer works from
+    // Java 24. It is null before Java 18, where only the older method exists.
+    private static final Method SUBJECT_CURRENT = findSubjectCurrent();
+
+    private static Method findSubjectCurrent() {
+        try {
+            return Subject.class.getMethod("current");
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Get the subject that the calling thread is running as.
+     *
+     * @return the subject, never null
+     * @throws GSSException if the calling thread is not running as a subject
+     */
+    private static Subject getCurrentSubject() throws GSSException {
+        Subject subject;
+        if (SUBJECT_CURRENT != null) {
+            try {
+                subject = (Subject) SUBJECT_CURRENT.invoke(null);
+            } catch (IllegalAccessException | InvocationTargetException e) {
+                throw new GSSException(GSSException.NO_CRED, -1, "Get subject from context failed: " + e);
+            }
+        } else {
+            final AccessControlContext acc = AccessController.getContext();
+            subject = AccessController.doPrivileged(
+                    new PrivilegedAction<Subject>() {
+                        public Subject run() {
+                            return Subject.getSubject(acc);
+                        }
+                    });
+        }
+
+        if (subject == null) {
+            throw new GSSException(GSSException.NO_CRED, -1, "The current thread is not running as a Subject");
+        }
+        return subject;
     }
 
     public static <T> Set<T> getContextCredentials(final Class<T> credentialType) throws GSSException {
-        final AccessControlContext acc = AccessController.getContext();
-        try {
-            return AccessController.doPrivileged(
-                    new PrivilegedExceptionAction<Set<T>>() {
-                        public Set<T> run() throws Exception {
-                            return CredUtils.getContextPrivateCredentials(credentialType, acc);
-                        }
-                    });
-        } catch (PrivilegedActionException e) {
-            throw new GSSException(GSSException.NO_CRED, -1, "Get credential from context failed");
-        }
+        final Subject subject = getCurrentSubject();
+        return AccessController.doPrivileged(
+                new PrivilegedAction<Set<T>>() {
+                    public Set<T> run() {
+                        return subject.getPrivateCredentials(credentialType);
+                    }
+                });
     }
 
     public static Set<KerberosKey> getKerberosKeysFromContext(GSSCaller caller,
@@ -109,17 +140,10 @@ public class CredUtils {
     }
 
     public static void addCredentialToSubject(final KerberosTicket ticket) throws GSSException {
-        final AccessControlContext acc = AccessController.getContext();
-
-        final Subject subject = AccessController.doPrivileged(
-                new java.security.PrivilegedAction<Subject>() {
-                    public Subject run() {
-                        return Subject.getSubject(acc);
-                    }
-                });
+        final Subject subject = getCurrentSubject();
 
         AccessController.doPrivileged(
-                new java.security.PrivilegedAction<Void>() {
+                new PrivilegedAction<Void>() {
                     public Void run() {
                         subject.getPrivateCredentials().add(ticket);
                         return null;
