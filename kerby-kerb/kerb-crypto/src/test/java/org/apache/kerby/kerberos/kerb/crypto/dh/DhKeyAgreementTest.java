@@ -20,6 +20,7 @@
 package org.apache.kerby.kerberos.kerb.crypto.dh;
 
 
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.junit.jupiter.api.Assertions;
@@ -146,5 +147,37 @@ public class DhKeyAgreementTest {
         byte[] recovered = client.decrypt(cipherText, KeyUsage.UNKNOWN);
 
         Assertions.assertTrue(Arrays.equals(clearText, recovered));
+    }
+
+    /**
+     * The size of the key depends on the encryption type, not on the size of the group.
+     */
+    @Test
+    public void testKeySize() throws Exception {
+        for (DHParameterSpec group : new DHParameterSpec[] {
+                DhGroup.MODP_GROUP2, DhGroup.MODP_GROUP14, DhGroup.MODP_GROUP16}) {
+            checkKeySize(group, EncryptionType.AES128_CTS_HMAC_SHA1_96, 16);
+            checkKeySize(group, EncryptionType.AES256_CTS_HMAC_SHA1_96, 32);
+            checkKeySize(group, EncryptionType.CAMELLIA128_CTS_CMAC, 16);
+            checkKeySize(group, EncryptionType.CAMELLIA256_CTS_CMAC, 32);
+            checkKeySize(group, EncryptionType.DES3_CBC_SHA1_KD, 24);
+            checkKeySize(group, EncryptionType.ARCFOUR_HMAC, 16);
+        }
+    }
+
+    private static void checkKeySize(DHParameterSpec group, EncryptionType type, int size) throws Exception {
+        DiffieHellmanClient client = new DiffieHellmanClient();
+        DiffieHellmanServer server = new DiffieHellmanServer();
+        client.doPhase(server.initAndDoPhase(client.init(group).getEncoded()).getEncoded());
+
+        EncryptionKey clientKey = client.generateKey(null, null, type);
+        EncryptionKey serverKey = server.generateKey(null, null, type);
+        Assertions.assertEquals(size, clientKey.getKeyData().length);
+        Assertions.assertArrayEquals(clientKey.getKeyData(), serverKey.getKeyData());
+
+        byte[] clearText = "This is just an example".getBytes();
+        byte[] recovered = client.decrypt(server.encrypt(clearText, KeyUsage.AS_REP_ENCPART), KeyUsage.AS_REP_ENCPART);
+        // DES3 leaves its padding
+        Assertions.assertArrayEquals(clearText, Arrays.copyOf(recovered, clearText.length));
     }
 }

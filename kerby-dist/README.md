@@ -170,6 +170,8 @@ group, which is weak. If they can't be upgraded yet, allow it in the [kdcdefault
 ```
 pkinit_dh_min_bits = 1024
 ```
+Upgrade the KDC before the clients. Kerby 2.1.3 derives the PKINIT reply key as RFC 4556 requires, which older versions only
+do for some encryption types. With the default encryption type, newer clients can't use PKINIT with a KDC before 2.1.3.
 
 #### 10. PKINIT with client certificates
 The KDC only accepts a client certificate if it can verify it, so the pkinit_anchors variable must also be set in the
