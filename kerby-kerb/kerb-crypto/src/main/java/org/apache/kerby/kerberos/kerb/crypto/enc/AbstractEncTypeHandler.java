@@ -23,6 +23,7 @@ import org.apache.kerby.kerberos.kerb.crypto.AbstractCryptoTypeHandler;
 import org.apache.kerby.kerberos.kerb.crypto.EncTypeHandler;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.HashProvider;
 import org.apache.kerby.kerberos.kerb.crypto.key.KeyMaker;
+import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 
 public abstract class AbstractEncTypeHandler
@@ -158,9 +159,14 @@ public abstract class AbstractEncTypeHandler
     public byte[] decrypt(byte[] cipher, byte[] key, byte[] iv, int usage)
             throws KrbException {
 
-        int totalLen = cipher.length;
         int confounderLen = confounderSize();
         int checksumLen = checksumSize();
+        // The cipher comes from the peer, and can be missing or have any length
+        if (cipher == null || cipher.length < confounderLen + checksumLen) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_BAD_INTEGRITY);
+        }
+
+        int totalLen = cipher.length;
         int dataLen = totalLen - (confounderLen + checksumLen);
 
         int[] workLens = new int[] {confounderLen, checksumLen, dataLen};

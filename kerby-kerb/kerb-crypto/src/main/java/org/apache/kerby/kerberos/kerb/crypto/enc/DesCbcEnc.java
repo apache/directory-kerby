@@ -103,12 +103,17 @@ abstract class DesCbcEnc extends AbstractEncTypeHandler {
         }
     }
 
-    private byte[] doDecryptWith(byte[] workBuffer, int[] workLens,
+    private byte[] doDecryptWith(byte[] cipher, int[] workLens,
                                  byte[] key, byte[] iv) throws KrbException {
         int confounderLen = workLens[0];
         int checksumLen = workLens[1];
         int dataLen = workLens[2];
 
+        if (cipher.length % paddingSize() != 0) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_BAD_INTEGRITY);
+        }
+
+        byte[] workBuffer = cipher.clone();
         encProvider().decrypt(key, iv, workBuffer);
 
         byte[] checksum = new byte[checksumLen];
