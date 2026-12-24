@@ -600,7 +600,34 @@ public abstract class KdcRequest {
      * @return encryption key
      */
     public EncryptionKey getClientKey(EncryptionType encType) throws KrbException {
-        return getClientEntry().getKey(encType);
+        return isPermitted(encType) ? getClientEntry().getKey(encType) : null;
+    }
+
+    /**
+     * Find the first key of an identity that the client requested and that the KDC is configured to use.
+     * The identity may also have keys of other types, from before the configuration was changed.
+     *
+     * @param identity The client or server
+     * @return The key, or null if there is none
+     */
+    protected EncryptionKey findKey(KrbIdentity identity) {
+        for (EncryptionType encType : getKdcReq().getReqBody().getEtypes()) {
+            EncryptionKey key = identity.getKey(encType);
+            if (key != null && isPermitted(encType)) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    private boolean isPermitted(EncryptionType encType) {
+        for (EncryptionType configuredType : kdcContext.getConfig().getEncryptionTypes()) {
+            // Several names may be configured for the same type
+            if (configuredType.getValue() == encType.getValue()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -843,13 +870,7 @@ public abstract class KdcRequest {
         }
 
         setServerEntry(serverEntry);
-        for (EncryptionType encType : request.getReqBody().getEtypes()) {
-            if (serverEntry.getKeys().containsKey(encType)) {
-                EncryptionKey serverKey = serverEntry.getKeys().get(encType);
-                setServerKey(serverKey);
-                break;
-            }
-        }
+        setServerKey(findKey(serverEntry));
     }
 
     /**

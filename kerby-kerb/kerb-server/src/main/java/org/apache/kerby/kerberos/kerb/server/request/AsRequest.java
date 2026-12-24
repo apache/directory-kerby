@@ -27,7 +27,6 @@ import org.apache.kerby.kerberos.kerb.server.KdcContext;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptedData;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
-import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.apache.kerby.kerberos.kerb.type.base.LastReq;
 import org.apache.kerby.kerberos.kerb.type.base.LastReqEntry;
@@ -93,12 +92,10 @@ public class AsRequest extends KdcRequest {
 
         setClientEntry(clientEntry);
 
-        for (EncryptionType encType : request.getReqBody().getEtypes()) {
-            if (clientEntry.getKeys().containsKey(encType)) {
-                EncryptionKey clientKey = clientEntry.getKeys().get(encType);
-                setClientKey(clientKey);
-                break;
-            }
+        EncryptionKey clientKey = findKey(clientEntry);
+        if (clientKey != null) {
+            // Otherwise the preauth may have set the key, or may do so later
+            setClientKey(clientKey);
         }
     }
 
@@ -138,7 +135,8 @@ public class AsRequest extends KdcRequest {
                 clientKey, KeyUsage.AS_REP_ENCPART);
             reply.setEncryptedEncPart(encryptedData);
         } else {
-            throw new KrbException("Cant't get the client key to encrypt the kdc rep part.");
+            LOG.warn("The client has no key of a type that was requested and is configured.");
+            throw new KrbException(KrbErrorCode.KDC_ERR_ETYPE_NOSUPP);
         }
 
         if (isPkinit()) {
