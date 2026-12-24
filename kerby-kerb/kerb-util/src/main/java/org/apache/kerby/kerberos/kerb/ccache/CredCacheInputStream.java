@@ -65,10 +65,7 @@ public class CredCacheInputStream extends KrbInputStream {
             nameStrings.add(component);
         }
 
-        PrincipalName principal = new PrincipalName(nameStrings, nameType);
-        principal.setRealm(realm);
-
-        return principal;
+        return createPrincipal(nameStrings, nameType, realm);
     }
 
     public EncryptionKey readKey(int version) throws IOException {
@@ -100,13 +97,11 @@ public class CredCacheInputStream extends KrbInputStream {
             return null;
         }
 
-        HostAddress[] addresses = new HostAddress[numAddresses];
-        for (int i = 0; i < numAddresses; i++) {
-            addresses[i] = readAddress();
-        }
-
+        // Don't allocate anything for the count, as the file can be much shorter
         HostAddresses result = new HostAddresses();
-        result.addElements(addresses);
+        for (int i = 0; i < numAddresses; i++) {
+            result.addElement(readAddress());
+        }
         return result;
     }
 
@@ -133,13 +128,11 @@ public class CredCacheInputStream extends KrbInputStream {
             return null;
         }
 
-        AuthorizationDataEntry[] authzData = new AuthorizationDataEntry[numEntries];
-        for (int i = 0; i < numEntries; i++) {
-            authzData[i] = readAuthzDataEntry();
-        }
-
+        // Don't allocate anything for the count, as the file can be much shorter
         AuthorizationData result = new AuthorizationData();
-        result.addElements(authzData);
+        for (int i = 0; i < numEntries; i++) {
+            result.addElement(readAuthzDataEntry());
+        }
         return result;
     }
 

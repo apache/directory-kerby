@@ -172,7 +172,7 @@ public class Credential {
 
         boolean isConfEntry = false;
 
-        if (serverName.getRealm().equals(CONF_REALM)) {
+        if (CONF_REALM.equals(serverName.getRealm())) {
             isConfEntry = true;
         }
         this.key = ccis.readKey(version);

@@ -257,13 +257,17 @@ public class CredentialCache implements KrbCredentialCache {
     }
 
     private List<Tag> readTags(CredCacheInputStream ccis) throws IOException {
-        int len = ccis.readShort();
+        int len = ccis.readUnsignedShort();
         List<Tag> tags = new ArrayList<>();
 
         int tag, tagLen, time, usec;
         while (len > 0) {
-            tag = ccis.readShort();
-            tagLen = ccis.readShort();
+            tag = ccis.readUnsignedShort();
+            tagLen = ccis.readUnsignedShort();
+            len -= 4 + tagLen;
+            if (len < 0 || tag == FCC_TAG_DELTATIME && tagLen != 8) {
+                throw new IOException("Invalid length of tag " + tag + ": " + tagLen);
+            }
             switch (tag) {
                 case FCC_TAG_DELTATIME:
                     time = ccis.readInt();
@@ -271,11 +275,8 @@ public class CredentialCache implements KrbCredentialCache {
                     tags.add(new Tag(tag, time, usec));
                     break;
                 default:
-                    if (ccis.read(new byte[tagLen], 0, tagLen) == -1) { // ignore unknown tag
-                        throw new IOException();
-                    }
+                    ccis.readFully(new byte[tagLen]); // ignore unknown tag
             }
-            len = len - (4 + tagLen);
         }
 
         return tags;
