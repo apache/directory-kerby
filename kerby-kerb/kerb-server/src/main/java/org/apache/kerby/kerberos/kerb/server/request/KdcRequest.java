@@ -34,6 +34,7 @@ import org.apache.kerby.kerberos.kerb.server.KdcRecoverableException;
 import org.apache.kerby.kerberos.kerb.server.preauth.KdcFastContext;
 import org.apache.kerby.kerberos.kerb.server.preauth.PreauthContext;
 import org.apache.kerby.kerberos.kerb.server.preauth.PreauthHandler;
+import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.ap.ApReq;
 import org.apache.kerby.kerberos.kerb.type.ap.Authenticator;
 import org.apache.kerby.kerberos.kerb.type.base.AuthToken;
@@ -48,6 +49,7 @@ import org.apache.kerby.kerberos.kerb.type.base.EtypeInfoEntry;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.apache.kerby.kerberos.kerb.type.base.KrbError;
 import org.apache.kerby.kerberos.kerb.type.base.KrbMessage;
+import org.apache.kerby.kerberos.kerb.type.base.KrbMessageType;
 import org.apache.kerby.kerberos.kerb.type.base.MethodData;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.fast.ArmorType;
@@ -237,6 +239,9 @@ public abstract class KdcRequest {
                     } catch (KrbException e) {
                         String errMessage = "Get armor key failed. " + e.getMessage();
                         LOG.error(errMessage);
+                        if (e.getKrbErrorCode() != null) {
+                            throw e;
+                        }
                         throw new KrbException(errMessage);
                     }
 
@@ -313,12 +318,25 @@ public abstract class KdcRequest {
                 throw new KrbException(errMessage);
             }
 
+            if (apReq.getPvno() != KrbConstant.KRB_V5) {
+                throw new KrbException(KrbErrorCode.KRB_AP_ERR_BADVERSION);
+            }
+            if (apReq.getMsgType() != KrbMessageType.AP_REQ) {
+                throw new KrbException(KrbErrorCode.KRB_AP_ERR_MSG_TYPE);
+            }
+
             Ticket ticket = apReq.getTicket();
-            EncryptionType encType = ticket.getEncryptedEncPart().getEType();
-            EncryptionKey tgsKey = getTgsEntry().getKeys().get(encType);
             if (ticket.getTktvno() != KrbConstant.KRB_V5) {
                 LOG.error(KrbErrorCode.KRB_AP_ERR_BADVERSION.getMessage());
                 throw new KrbException(KrbErrorCode.KRB_AP_ERR_BADVERSION);
+            }
+            if (!isSameName(ticket.getSname(), getTgsPrincipal())) {
+                throw new KrbException(KrbErrorCode.KRB_AP_ERR_NOT_US);
+            }
+            EncryptionType encType = ticket.getEncryptedEncPart().getEType();
+            EncryptionKey tgsKey = getTgsEntry().getKeys().get(encType);
+            if (tgsKey == null) {
+                throw new KrbException(KrbErrorCode.KRB_AP_ERR_NOKEY);
             }
 
             EncTicketPart encPart = null;
@@ -333,7 +351,6 @@ public abstract class KdcRequest {
             ticket.setEncPart(encPart);
 
             EncryptionKey encKey = ticket.getEncPart().getKey();
-            setSessionKey(encKey);
 
             Authenticator authenticator = null;
             try {
@@ -344,6 +361,9 @@ public abstract class KdcRequest {
                 LOG.error(errMessage);
                 throw new KrbException(errMessage);
             }
+
+            checkArmorTicket(encPart, authenticator);
+            setSessionKey(encKey);
 
             EncryptionKey armorKey = null;
             try {
@@ -357,6 +377,57 @@ public abstract class KdcRequest {
 
             setArmorKey(armorKey);
         }
+    }
+
+    /**
+     * Check the ticket and the authenticator of the FAST armor, as RFC 4120 section 3.2.3 requires.
+     * There is no replay check, as clients may send the same armor in each request of an exchange.
+     *
+     * @param encPart The decrypted part of the armor ticket
+     * @param authenticator The decrypted authenticator
+     * @throws org.apache.kerby.kerberos.kerb.KrbException e
+     */
+    private void checkArmorTicket(EncTicketPart encPart, Authenticator authenticator) throws KrbException {
+        if (!isSameName(authenticator.getCname(), encPart.getCname())) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_BADMATCH);
+        }
+        // Kerby clients up to 2.1.2 send no realm when the armor ticket is from a credential cache,
+        // and the realm of the KDC instead of the anonymous realm
+        boolean isAnonymousClient = KrbConstant.ANONYMOUS_PRINCIPAL.equals(
+            String.join("/", encPart.getCname().getNameStrings()));
+        if (!isAnonymousClient && authenticator.getCrealm() != null
+            && !authenticator.getCrealm().equals(encPart.getCrealm())) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_BADMATCH);
+        }
+
+        long clockSkew = kdcContext.getConfig().getAllowableClockSkew() * 1000;
+        if (authenticator.getCtime() == null || !authenticator.getCtime().isInClockSkew(clockSkew)) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_SKEW);
+        }
+
+        if (encPart.getFlags().isInvalid()) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_NYV);
+        }
+        KerberosTime now = KerberosTime.now();
+        KerberosTime startTime = encPart.getStartTime();
+        if (startTime == null) {
+            startTime = encPart.getAuthTime();
+        }
+        if (startTime.greaterThan(now.extend(clockSkew))) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_NYV);
+        }
+        if (now.greaterThan(encPart.getEndTime().extend(clockSkew))) {
+            throw new KrbException(KrbErrorCode.KRB_AP_ERR_TKT_EXPIRED);
+        }
+
+        if (authenticator.getSubKey() == null) {
+            LOG.warn("The authenticator of the FAST armor has no subkey.");
+            throw new KrbException(KrbErrorCode.KDC_ERR_POLICY);
+        }
+    }
+
+    private static boolean isSameName(PrincipalName name, PrincipalName other) {
+        return name != null && other != null && name.getNameStrings().equals(other.getNameStrings());
     }
 
     /**
