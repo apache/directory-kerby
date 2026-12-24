@@ -140,4 +140,12 @@ public class CcacheTest {
                 .isEqualTo("Test data".getBytes());
         
     }
+
+    @Test
+    public void testClientRealm() {
+        assertThat(cc.getCredentials()).isNotEmpty();
+        for (Credential credential : cc.getCredentials()) {
+            assertThat(credential.getClientRealm()).isEqualTo("SH.INTEL.COM");
+        }
+    }
 }

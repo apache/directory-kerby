@@ -88,7 +88,8 @@ public class Credential {
 
         this.ticket = tkt.getTicket();
 
-        this.clientRealm = kdcRepPart.getSrealm();
+        this.clientRealm = clientPrincipal.getRealm() != null
+            ? clientPrincipal.getRealm() : kdcRepPart.getSrealm();
 
         this.isEncInSKey = false;
 
@@ -164,6 +165,7 @@ public class Credential {
         if (clientName == null) {
             throw new IOException("Invalid client principal name");
         }
+        this.clientRealm = clientName.getRealm();
 
         this.serverName = ccis.readPrincipal(version);
         if (serverName == null) {
