@@ -22,12 +22,14 @@ package org.apache.kerby.kerberos.kerb;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
+import org.apache.kerby.kerberos.kerb.type.base.NameType;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 public abstract class KrbInputStream extends DataInputStream {
     public KrbInputStream(InputStream in) {
@@ -41,6 +43,17 @@ public abstract class KrbInputStream extends DataInputStream {
     }
 
     public abstract PrincipalName readPrincipal(int version) throws IOException;
+
+    protected static PrincipalName createPrincipal(List<String> nameStrings, NameType nameType,
+                                                   String realm) throws IOException {
+        try {
+            PrincipalName principal = new PrincipalName(nameStrings, nameType);
+            principal.setRealm(realm);
+            return principal;
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Invalid principal name", e);
+        }
+    }
 
     public EncryptionKey readKey() throws IOException {
         int eType = readShort();

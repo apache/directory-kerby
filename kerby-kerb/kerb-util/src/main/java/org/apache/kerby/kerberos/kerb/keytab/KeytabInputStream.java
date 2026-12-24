@@ -56,10 +56,7 @@ public class KeytabInputStream extends KrbInputStream {
         }
         int type = readInt(); // not present if version 0x501
         NameType nameType = NameType.fromValue(type);
-        PrincipalName principal = new PrincipalName(nameStrings, nameType);
-        principal.setRealm(realm);
-
-        return principal;
+        return createPrincipal(nameStrings, nameType, realm);
     }
 
     @Override
