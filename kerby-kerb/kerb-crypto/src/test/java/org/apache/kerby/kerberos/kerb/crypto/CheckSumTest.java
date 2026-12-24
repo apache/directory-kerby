@@ -19,6 +19,8 @@
  */
 package org.apache.kerby.kerberos.kerb.crypto;
 
+import org.apache.kerby.kerberos.kerb.KrbErrorCode;
+import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSum;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSumType;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
@@ -27,6 +29,9 @@ import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.apache.kerby.util.HexUtil;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
@@ -68,6 +73,20 @@ public class CheckSumTest {
     public void testCheckSums() throws Exception {
         for (CksumTest tc : testCases) {
             testWith(tc);
+        }
+    }
+
+    @Test
+    public void testDesMacIsUnsupported() throws Exception {
+        // Both have the value 4, but only DES_CBC is used for a checksum of a peer
+        for (CheckSumType type : new CheckSumType[] {CheckSumType.DES_MAC, CheckSumType.DES_CBC}) {
+            assertFalse(CheckSumHandler.isImplemented(type));
+            KrbException e = assertThrows(KrbException.class,
+                () -> CheckSumHandler.checksumWithKey(type, new byte[8], TESTKEY, KeyUsage.NONE));
+            assertEquals(KrbErrorCode.KDC_ERR_SUMTYPE_NOSUPP, e.getKrbErrorCode());
+            e = assertThrows(KrbException.class, () -> CheckSumHandler.verifyWithKey(
+                new CheckSum(type, new byte[8]), new byte[8], TESTKEY, KeyUsage.NONE));
+            assertEquals(KrbErrorCode.KDC_ERR_SUMTYPE_NOSUPP, e.getKrbErrorCode());
         }
     }
 

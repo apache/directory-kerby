@@ -24,7 +24,6 @@ import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.CmacCamellia128CheckSum;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.CmacCamellia256CheckSum;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.Crc32CheckSum;
-import org.apache.kerby.kerberos.kerb.crypto.cksum.DesCbcCheckSum;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.HmacMd5Rc4CheckSum;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.HmacSha1Aes128CheckSum;
 import org.apache.kerby.kerberos.kerb.crypto.cksum.HmacSha1Aes256CheckSum;
@@ -74,10 +73,6 @@ public class CheckSumHandler {
         switch (cksumType) {
             case CRC32:
                 cksumHandler = new Crc32CheckSum();
-                break;
-
-            case DES_MAC:
-                cksumHandler = new DesCbcCheckSum();
                 break;
 
             case RSA_MD4:
