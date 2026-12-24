@@ -174,6 +174,24 @@ public class KerbyGssInteropTest extends LoginTestBase {
         exchange(acceptor, initiator);
     }
 
+    private void checkWithoutMutualAuth(GSSManager acceptorManager) throws Exception {
+        GSSContext initiator = createInitiator(kerbyManager);
+        initiator.requestMutualAuth(false);
+        GSSContext acceptor = createAcceptor(acceptorManager);
+        byte[] apReq = as(clientSubject, () -> initiator.initSecContext(new byte[0], 0, 0));
+        as(serverSubject, () -> acceptor.acceptSecContext(apReq, 0, apReq.length));
+        assertThat(initiator.isEstablished()).isTrue();
+        assertThat(acceptor.isEstablished()).isTrue();
+        exchange(initiator, acceptor);
+        exchange(acceptor, initiator);
+    }
+
+    @Test
+    public void testWithoutMutualAuth() throws Exception {
+        checkWithoutMutualAuth(kerbyManager);
+        checkWithoutMutualAuth(jdkManager);
+    }
+
     private static ChannelBinding binding(String data) throws Exception {
         return new ChannelBinding(data.getBytes(StandardCharsets.UTF_8));
     }

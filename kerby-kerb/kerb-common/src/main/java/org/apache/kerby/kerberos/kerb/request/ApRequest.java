@@ -22,6 +22,7 @@ package org.apache.kerby.kerberos.kerb.request;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
+import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.ap.ApOption;
 import org.apache.kerby.kerberos.kerb.type.ap.ApOptions;
@@ -58,6 +59,7 @@ public class ApRequest {
     private ApReq apReq;
     private EnumSet<ApOption> flags;
     private CheckSum checkSum;
+    private boolean newSubKey;
 
     public ApRequest(PrincipalName clientPrincipal, SgtTicket sgtTicket) {
         this(clientPrincipal, sgtTicket, EnumSet.of(ApOption.USE_SESSION_KEY));
@@ -70,6 +72,9 @@ public class ApRequest {
     }
 
     /**
+     * Create an AP-REQ with an application checksum, as GSS-API uses it. Its subkey is a new random key instead of
+     * the session key, so that contexts with the same ticket don't use the same key.
+     *
      * @param clientPrincipal the client principal
      * @param sgtTicket the service ticket
      * @param checkSum the application checksum to put in the authenticator
@@ -77,6 +82,7 @@ public class ApRequest {
     public ApRequest(PrincipalName clientPrincipal, SgtTicket sgtTicket, CheckSum checkSum) {
         this(clientPrincipal, sgtTicket);
         this.checkSum = checkSum;
+        this.newSubKey = true;
     }
 
     public ApReq getApReq() throws KrbException {
@@ -124,7 +130,9 @@ public class ApRequest {
         authenticator.setCusec(usec);
         // Random initial sequence number, as recommended by RFC 4121
         authenticator.setSeqNumber(RANDOM.nextInt() & 0x3FFFFFFF);
-        if (flags.contains(ApOption.USE_SESSION_KEY)) {
+        if (newSubKey) {
+            authenticator.setSubKey(EncryptionHandler.random2Key(sgtTicket.getSessionKey().getKeyType()));
+        } else if (flags.contains(ApOption.USE_SESSION_KEY)) {
             authenticator.setSubKey(sgtTicket.getSessionKey());
         }
         if (checkSum != null) {
