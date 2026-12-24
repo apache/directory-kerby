@@ -100,15 +100,19 @@ public abstract class ConfounderedDesCheckSum extends AbstractKeyedCheckSumTypeH
     @Override
     public boolean verifyWithKey(byte[] data, byte[] key,
                                  int usage, byte[] checksum) throws KrbException {
-        // int computeSize = computeSize();
+        // The checksum comes from the peer, and can be missing or have any length
+        if (checksum == null || checksum.length != computeSize()) {
+            return false;
+        }
+
         int blockSize = encProvider().blockSize();
         int hashSize = hashProvider().hashSize();
 
         // key
         byte[] newKey = deriveKey(key);
 
-        encProvider().decrypt(newKey, checksum);
-        byte[] decrypted = checksum; // confounder | hash
+        byte[] decrypted = checksum.clone(); // confounder | hash
+        encProvider().decrypt(newKey, decrypted);
 
         // confounder | data
         byte[] toHash = new byte[blockSize + data.length];
