@@ -31,10 +31,15 @@ import org.apache.kerby.kerberos.kerb.type.base.EncryptedData;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 
+import java.security.SecureRandom;
+
 /**
  * A wrapper for ApRep request.
  */
 public class ApResponse {
+    private static final int MAX_SEQ_NUMBER = 0x3FFFFFFF;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private ApReq apReq;
     private ApRep apRep;
     EncryptionKey encryptionKey;
@@ -78,7 +83,7 @@ public class ApResponse {
         // This field contains the microsecond part of the client's timestamp.
         encAPRepPart.setCusec(auth.getCusec());
         encAPRepPart.setSubkey(auth.getSubKey());
-        encAPRepPart.setSeqNumber(0);
+        encAPRepPart.setSeqNumber(makeSeqNumber(auth.getSeqNumber()));
         apRep.setEncRepPart(encAPRepPart);
         // RFC 4120 section 5.5.2: this is encrypted in the session key of the
         // ticket, not in the subkey from the authenticator.
@@ -90,15 +95,24 @@ public class ApResponse {
     }
 
     /**
+     * Make the initial sequence number of the server. Both sides can use the same key, and RC4 GSS tokens with the
+     * same key and sequence number have the same key stream. So this is far away from the one of the client, which
+     * is random. A client that doesn't send one can use the same key and number again, so ours is random then.
+     */
+    private static int makeSeqNumber(int clientSeqNumber) {
+        int start = clientSeqNumber == -1 ? RANDOM.nextInt() : clientSeqNumber;
+        return (start + (MAX_SEQ_NUMBER + 1) / 2) & MAX_SEQ_NUMBER;
+    }
+
+    /**
      * Validation for KRB_AP_REP message
-     * @param encKey key used to encrypt encrypted part of KRB_AP_REP message
+     * @param encKey the session key of the ticket
      * @param apRep KRB_AP_REP message received
      * @param apReqSent the KRB_AP_REQ message that caused the KRB_AP_REP message from server
      * @throws KrbException
      */
     public static void validate(EncryptionKey encKey, ApRep apRep, ApReq apReqSent) throws KrbException {
-        EncAPRepPart encPart = EncryptionUtil.unseal(apRep.getEncryptedEncPart(),
-                encKey, KeyUsage.AP_REP_ENCPART, EncAPRepPart.class);
+        EncAPRepPart encPart = unsealEncPart(encKey, apRep, apReqSent);
         apRep.setEncRepPart(encPart);
         if (apReqSent != null) {
             Authenticator auth = apReqSent.getAuthenticator();
@@ -106,6 +120,22 @@ public class ApResponse {
                     || encPart.getCusec() != auth.getCusec()) {
                 throw new KrbException(KrbErrorCode.KRB_AP_ERR_MUT_FAIL);
             }
+        }
+    }
+
+    private static EncAPRepPart unsealEncPart(EncryptionKey encKey, ApRep apRep,
+                                              ApReq apReqSent) throws KrbException {
+        try {
+            return EncryptionUtil.unseal(apRep.getEncryptedEncPart(),
+                    encKey, KeyUsage.AP_REP_ENCPART, EncAPRepPart.class);
+        } catch (KrbException e) {
+            // Kerby servers up to 2.1.2 use the subkey of the client instead of the session key
+            EncryptionKey subKey = apReqSent == null ? null : apReqSent.getAuthenticator().getSubKey();
+            if (subKey == null || subKey.equals(encKey)) {
+                throw e;
+            }
+            return EncryptionUtil.unseal(apRep.getEncryptedEncPart(),
+                    subKey, KeyUsage.AP_REP_ENCPART, EncAPRepPart.class);
         }
     }
 }

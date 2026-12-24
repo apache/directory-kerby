@@ -92,6 +92,7 @@ public class GssContext implements GSSContextSpi {
     private EncryptionKey sessionKey;   // used between client and app server
     private TicketFlags ticketFlags;
     private ApReq outApReq;
+    private EncryptionKey ticketSessionKey;
 
     private GssEncryptor gssEncryptor;
 
@@ -318,6 +319,7 @@ public class GssContext implements GSSContextSpi {
             verifyServerToken(is, mechTokenSize);
             gssEncryptor = new GssEncryptor(getSessionKey());
             outApReq = null;
+            ticketSessionKey = null;
             ctxState = STATE_ESTABLISHED;
         }
         return ret;
@@ -353,10 +355,7 @@ public class GssContext implements GSSContextSpi {
         } else {
             setSessionKey(sgt.getSessionKey(), GssContext.SESSION_KEY);
         }
-
-        if (!getMutualAuthState()) {
-            setPeerSequenceNumber(0);
-        }
+        ticketSessionKey = sgt.getSessionKey();
     }
 
     /**
@@ -384,7 +383,7 @@ public class GssContext implements GSSContextSpi {
         }
 
         try {
-            ApResponse.validate(getSessionKey(), apRep, outApReq);
+            ApResponse.validate(ticketSessionKey, apRep, outApReq);
         } catch (KrbException e) {
             throw new GSSException(GSSException.UNAUTHORIZED, -1, "ApRep verification failed");
         }
@@ -798,10 +797,11 @@ public class GssContext implements GSSContextSpi {
         }
         SequenceTracker tracker;
         synchronized (peerSequenceNumberLock) {
+            if (peerSequenceTracker == null) {
+                // Without an AP-REP, the initiator doesn't know where the acceptor starts
+                peerSequenceTracker = new SequenceTracker(sequenceNumber);
+            }
             tracker = peerSequenceTracker;
-        }
-        if (tracker == null) {
-            return;
         }
 
         SequenceTracker.Status status = tracker.check(sequenceNumber);
