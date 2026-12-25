@@ -78,7 +78,7 @@ public class KdcHandler {
         } catch (IOException e) {
             LOG.error("Krb decoding message failed", e);
             KrbError error = createValidationError(KrbErrorCode.KRB_AP_ERR_MSG_TYPE,
-                    e.getMessage(),
+                    KrbErrorCode.KRB_AP_ERR_MSG_TYPE.getMessage(),
                     null, kdcContext.getKdcRealm(),
                     null, null);
             return encodeKrbMessage(error, isTcp);
@@ -139,6 +139,13 @@ public class KdcHandler {
                 if (e instanceof KrbException && ((KrbException) e).getKrbErrorCode() != null) {
                     errorCode = ((KrbException) e).getKrbErrorCode();
                 }
+                if (e instanceof KrbException) {
+                    // The message may contain names from the request, which must not add lines to the log
+                    LOG.warn("The KDC request failed with " + errorCode + ": "
+                            + String.valueOf(e.getMessage()).replaceAll("\\p{Cntrl}", "?"));
+                } else {
+                    LOG.error("The KDC request failed", e);
+                }
                 krbError.setErrorCode(errorCode);
                 krbError.setCrealm(kdcContext.getKdcRealm());
                 if (kdcRequest.getClientPrincipal() != null) {
@@ -155,7 +162,8 @@ public class KdcHandler {
                 if (KrbErrorCode.KRB_AP_ERR_BAD_INTEGRITY.equals(errorCode)) {
                     krbError.setEtext("PREAUTH_FAILED");
                 } else {
-                    krbError.setEtext(e.getMessage());
+                    // The client may be anyone, so the details are only logged
+                    krbError.setEtext(errorCode.getMessage());
                 }
                 krbResponse = krbError;
             }

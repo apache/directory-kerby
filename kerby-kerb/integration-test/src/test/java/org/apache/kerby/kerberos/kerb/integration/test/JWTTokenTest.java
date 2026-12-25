@@ -28,6 +28,7 @@ import java.security.PrivateKey;
 import java.security.interfaces.RSAPrivateKey;
 import java.util.Collections;
 
+import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.KrbRuntime;
 import org.apache.kerby.kerberos.kerb.ccache.Credential;
@@ -262,7 +263,7 @@ public class JWTTokenTest extends TokenLoginTestBase {
             tokenClient.requestSgt(krbToken, getServerPrincipal(), cCacheFile.getPath());
             fail("Failure expected on no signature");
         } catch (KrbException ex) {
-            assertTrue(ex.getMessage().contains("Token should be signed"));
+            assertEquals(KrbErrorCode.KDC_ERR_INVALID_SIG, ex.getKrbErrorCode());
         } finally {
             cCacheFile.delete();
         }
@@ -563,7 +564,7 @@ public class JWTTokenTest extends TokenLoginTestBase {
             tokenClient.requestTgt(krbToken, cCacheFile.getPath());
             fail("Failure expected on an invalid signature");
         } catch (KrbException ex) {
-            assertTrue(ex.getMessage().contains("Token should be signed"));
+            assertEquals(KrbErrorCode.KDC_ERR_INVALID_SIG, ex.getKrbErrorCode());
         } finally {
             cCacheFile.delete();
         }

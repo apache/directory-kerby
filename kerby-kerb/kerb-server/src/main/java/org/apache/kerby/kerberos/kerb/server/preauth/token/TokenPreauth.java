@@ -98,7 +98,8 @@ public class TokenPreauth extends AbstractPreauthPlugin {
             try {
                 authToken = tokenDecoder.decodeFromBytes(token.getTokenValue());
                 if (!tokenDecoder.isSigned()) {
-                    throw new KrbException("Token should be signed.");
+                    throw new KrbException(KrbErrorCode.KDC_ERR_INVALID_SIG,
+                        "Token should be signed.");
                 }
             } catch (IOException e) {
                 throw new KrbException("Decoding failed", e);
