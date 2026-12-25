@@ -114,7 +114,7 @@ public class WrapTokenV2 extends GssTokenV2 {
         if (prop.getPrivacy()) {
             byte[] plainText = encryptor.decryptData(tokenData, getKeyUsage());
             checkSealedHeader(plainText);
-            lenToCopy = plainText.length - TOKEN_HEADER_SIZE;
+            lenToCopy = getSealedMessageLength(plainText);
             if (outBuffer == null) {
                 outBuffer = new byte[lenToCopy];
                 offset = 0;

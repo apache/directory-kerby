@@ -254,8 +254,9 @@ abstract class GssTokenV2 extends GssTokenBase {
                 if (header[3] != (byte) 0xFF) {
                     throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid token filler");
                 }
-                ec = BytesUtil.bytes2short(header, OFFSET_EC, true);
-                rrc = BytesUtil.bytes2short(header, OFFSET_RRC, true);
+                // Both are unsigned
+                ec = BytesUtil.bytes2short(header, OFFSET_EC, true) & 0xFFFF;
+                rrc = BytesUtil.bytes2short(header, OFFSET_RRC, true) & 0xFFFF;
             } else if (tokenType == TOKEN_MIC_V2) {
                 for (int i = 3; i < 8; i++) {
                     if ((header[i] & 0xFF) != 0xFF) {
@@ -277,6 +278,22 @@ abstract class GssTokenV2 extends GssTokenBase {
      */
     int getReceivedSequenceNumber() {
         return sequenceNumber;
+    }
+
+    /**
+     * Get the length of the message in the decrypted data of a sealed Wrap token, which is followed by
+     * filler bytes, as many as the EC field says, and a copy of the token header.
+     *
+     * @param plainText the decrypted token data
+     * @return the length of the message
+     * @throws GSSException if the data is too short
+     */
+    protected int getSealedMessageLength(byte[] plainText) throws GSSException {
+        int length = plainText.length - TOKEN_HEADER_SIZE - ec;
+        if (length < 0) {
+            throw new GSSException(GSSException.DEFECTIVE_TOKEN, -1, "Invalid EC");
+        }
+        return length;
     }
 
     /**
