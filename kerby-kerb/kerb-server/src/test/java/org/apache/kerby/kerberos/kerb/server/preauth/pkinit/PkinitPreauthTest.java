@@ -77,6 +77,7 @@ import org.apache.kerby.x500.type.Name;
 import org.apache.kerby.x509.type.AlgorithmIdentifier;
 import org.apache.kerby.x509.type.AttributeValues;
 import org.apache.kerby.x509.type.DhParameter;
+import org.apache.kerby.x509.type.SubjectKeyIdentifier;
 import org.apache.kerby.x509.type.SubjectPublicKeyInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -206,6 +207,19 @@ public class PkinitPreauthTest {
         // The certificate is public, so anyone can send it
         assertRejected(send("alice", authPack -> signedData(authPack, "alice",
                 sign(authPack, "alice", "untrusted"))), KrbErrorCode.KDC_ERR_INVALID_SIG);
+    }
+
+    @Test
+    public void testSignerWithSubjectKeyIdentifier() throws Exception {
+        assertRejected(send("alice", authPack -> {
+            SubjectKeyIdentifier keyIdentifier = new SubjectKeyIdentifier();
+            keyIdentifier.setValue(new byte[] {1, 2, 3});
+            SignerIdentifier identifier = new SignerIdentifier();
+            identifier.setSubjectKeyIdentifier(keyIdentifier);
+            SignerInfos signerInfos = sign(authPack, "alice", "alice");
+            signerInfos.getElements().get(0).setSignerIdentifier(identifier);
+            return signedData(authPack, "alice", signerInfos);
+        }), KrbErrorCode.KDC_ERR_CANT_VERIFY_CERTIFICATE);
     }
 
     @Test

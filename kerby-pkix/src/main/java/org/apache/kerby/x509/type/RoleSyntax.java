@@ -22,6 +22,7 @@ package org.apache.kerby.x509.type;
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /**
@@ -50,7 +51,7 @@ public class RoleSyntax extends Asn1SequenceType {
     }
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
-        new ExplicitField(RoleSyntaxField.ROLE_AUTHORITY, GeneralNames.class),
+        new ImplicitField(RoleSyntaxField.ROLE_AUTHORITY, GeneralNames.class),
         new ExplicitField(RoleSyntaxField.ROLE_NAME, GeneralName.class)
     };
 

@@ -21,7 +21,7 @@ package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /**
@@ -56,9 +56,9 @@ public class Holder extends Asn1SequenceType {
     }
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
-        new ExplicitField(HolderField.BASE_CERTIFICATE_ID, IssuerSerial.class),
-        new ExplicitField(HolderField.ENTITY_NAME, GeneralNames.class),
-        new ExplicitField(HolderField.OBJECT_DIGEST_INFO, ObjectDigestInfo.class)
+        new ImplicitField(HolderField.BASE_CERTIFICATE_ID, IssuerSerial.class),
+        new ImplicitField(HolderField.ENTITY_NAME, GeneralNames.class),
+        new ImplicitField(HolderField.OBJECT_DIGEST_INFO, ObjectDigestInfo.class)
     };
 
     public Holder() {
