@@ -19,6 +19,7 @@
  */
 package org.apache.kerby.kerberos.kerb.response;
 
+import org.apache.kerby.kerberos.kerb.KrbCodec;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
@@ -106,6 +107,20 @@ public class ApResponseTest {
             numbers.add(new ApResponse(apReq).getApRep().getEncRepPart().getSeqNumber());
         }
         assertThat(numbers.size()).isGreaterThan(5);
+    }
+
+    @Test
+    public void testClientWithoutSubKey() throws Exception {
+        ApReq apReq = createGssApReq();
+        apReq.getAuthenticator().setSubKey(null);
+        ApRep apRep = new ApResponse(apReq).getApRep();
+
+        ApRep received = KrbCodec.decode(KrbCodec.encode(apRep), ApRep.class);
+        ApResponse.validate(sessionKey, received, apReq);
+        assertThat(received.getEncRepPart().getSubkey()).isNull();
+        assertThat(received.getEncRepPart().getSeqNumber()).isEqualTo(apRep.getEncRepPart().getSeqNumber());
+        assertThrows(KrbException.class, () -> ApResponse.validate(
+            EncryptionHandler.random2Key(EncryptionType.ARCFOUR_HMAC), received, apReq));
     }
 
     /**
