@@ -22,6 +22,7 @@ package org.apache.kerby.x509.type;
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /**
@@ -53,8 +54,8 @@ public class DistributionPoint extends Asn1SequenceType {
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new ExplicitField(DistributionPointField.DISTRIBUTION_POINT, DistributionPointName.class),
-        new ExplicitField(DistributionPointField.REASONS, ReasonFlags.class),
-        new ExplicitField(DistributionPointField.CRL_ISSUER, GeneralNames.class)
+        new ImplicitField(DistributionPointField.REASONS, ReasonFlags.class),
+        new ImplicitField(DistributionPointField.CRL_ISSUER, GeneralNames.class)
     };
 
     public DistributionPoint() {

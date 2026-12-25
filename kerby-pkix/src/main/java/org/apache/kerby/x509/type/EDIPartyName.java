@@ -22,7 +22,7 @@ package org.apache.kerby.x509.type;
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.ExplicitField;
-import org.apache.kerby.asn1.type.Asn1Choice;
+import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /**
  * <pre>
@@ -32,7 +32,7 @@ import org.apache.kerby.asn1.type.Asn1Choice;
  * }
  * </pre>
  */
-public class EDIPartyName extends Asn1Choice {
+public class EDIPartyName extends Asn1SequenceType {
     protected enum EDIPartyNameField implements EnumType {
         NAME_ASSIGNER,
         PARTY_NAME;
@@ -58,18 +58,18 @@ public class EDIPartyName extends Asn1Choice {
     }
 
     public DirectoryString getNameAssigner() {
-        return getChoiceValueAs(EDIPartyNameField.NAME_ASSIGNER, DirectoryString.class);
+        return getFieldAs(EDIPartyNameField.NAME_ASSIGNER, DirectoryString.class);
     }
 
     public void setNameAssigner(DirectoryString nameAssigner) {
-        setChoiceValue(EDIPartyNameField.NAME_ASSIGNER, nameAssigner);
+        setFieldAs(EDIPartyNameField.NAME_ASSIGNER, nameAssigner);
     }
 
     public DirectoryString getPartyName() {
-        return getChoiceValueAs(EDIPartyNameField.PARTY_NAME, DirectoryString.class);
+        return getFieldAs(EDIPartyNameField.PARTY_NAME, DirectoryString.class);
     }
 
     public void setPartyName(DirectoryString partyName) {
-        setChoiceValue(EDIPartyNameField.PARTY_NAME, partyName);
+        setFieldAs(EDIPartyNameField.PARTY_NAME, partyName);
     }
 }

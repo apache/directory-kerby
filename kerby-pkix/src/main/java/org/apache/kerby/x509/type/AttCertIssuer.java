@@ -21,7 +21,7 @@ package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1Choice;
 
 /**
@@ -51,7 +51,7 @@ public class AttCertIssuer extends Asn1Choice {
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new Asn1FieldInfo(AttCertIssuerField.V1_FORM, GeneralNames.class),
-        new ExplicitField(AttCertIssuerField.V2_FORM, 0, V2Form.class)
+        new ImplicitField(AttCertIssuerField.V2_FORM, 0, V2Form.class)
     };
 
     public AttCertIssuer() {
