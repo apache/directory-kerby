@@ -143,7 +143,8 @@ public abstract class Asn1CollectionType
                 if (!parseItem.isContextSpecific()) {
                     continue;
                 }
-                if (fieldInfo.getTagNo() == parseItem.tagNo()) {
+                // A field without a type is not used
+                if (fieldInfo.getTagNo() == parseItem.tagNo() && fieldInfo.getType() != null) {
                     foundPos = i;
                     break;
                 }

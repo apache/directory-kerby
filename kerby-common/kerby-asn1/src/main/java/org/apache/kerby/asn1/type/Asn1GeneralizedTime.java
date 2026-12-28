@@ -53,7 +53,11 @@ public class Asn1GeneralizedTime extends Asn1Simple<Date> {
     protected void toValue() throws IOException {
         String dateStr = new String(getBytes(), StandardCharsets.US_ASCII);
         SimpleDateFormat sdf;
-        String fixedDateStr = dateStr;
+        String fixedDateStr;
+
+        if (dateStr.length() < 14) {
+            throw new IOException("Bad generalized time string, too short: " + dateStr);
+        }
 
         boolean withZ = dateStr.endsWith("Z");
         String timeZonePart = getTimeZonePart(dateStr);
@@ -94,13 +98,13 @@ public class Asn1GeneralizedTime extends Asn1Simple<Date> {
     /**
      * Extract the fractional part in seconds and convert into integer by (frac * 1000) as milli seconds
      */
-    private String getMillSeconds(String dateStr) {
+    private String getMillSeconds(String dateStr) throws IOException {
         char[] millDigits = new char[] {'0', '0', '0'};
 
         int iPos = dateStr.indexOf('.');
         if (iPos > 0) {
             if (iPos != 14) {
-                throw new IllegalArgumentException("Bad generalized time string, "
+                throw new IOException("Bad generalized time string, "
                         + "with improper milli seconds " + dateStr);
             }
 
@@ -122,13 +126,13 @@ public class Asn1GeneralizedTime extends Asn1Simple<Date> {
     /**
      * Extract the timezone part if any
      */
-    private String getTimeZonePart(String dateStr) {
+    private String getTimeZonePart(String dateStr) throws IOException {
         int iPos = dateStr.indexOf('+');
         if (iPos == -1) {
             iPos = dateStr.indexOf('-');
         }
         if (iPos > 0 && iPos != dateStr.length() - 5) {
-            throw new IllegalArgumentException("Bad generalized time string, "
+            throw new IOException("Bad generalized time string, "
                     + "with improper timezone part " + dateStr);
         }
 

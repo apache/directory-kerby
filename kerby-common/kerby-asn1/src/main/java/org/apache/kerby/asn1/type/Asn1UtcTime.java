@@ -72,7 +72,7 @@ public class Asn1UtcTime extends Asn1Simple<Date> {
         } else if (strLen == 13) { // YYMMDDhhmmZ
             fixedDateStr = fixedDateStr.replace("Z", "+0000");
         } else if (strLen != 17) {
-            throw new IllegalArgumentException("Bad utc time string " + dateStr);
+            throw new IOException("Bad utc time string " + dateStr);
         }
 
         SimpleDateFormat sdf = new SimpleDateFormat("yyMMddHHmmssZ", Locale.US);
