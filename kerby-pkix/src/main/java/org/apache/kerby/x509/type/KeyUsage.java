@@ -20,7 +20,6 @@
 package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.type.Asn1Flags;
 
 /**
  * The KeyUsage object.
@@ -62,6 +61,6 @@ enum KeyUsageEnum implements EnumType {
     }
 }
 
-public class KeyUsage extends Asn1Flags {
+public class KeyUsage extends NamedBitFlags {
 
 }
