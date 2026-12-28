@@ -127,7 +127,7 @@ final class CmsSignatureVerifier {
 
     private static X509Certificate findSigner(SignerIdentifier identifier,
                                               List<X509Certificate> certificates) throws KrbException {
-        // The ASN.1 decoder does not support the other alternative, a subject key identifier
+        // The other alternative, a subject key identifier, is not supported
         if (identifier != null && identifier.getValue() instanceof IssuerAndSerialNumber) {
             IssuerAndSerialNumber issuerAndSerial = identifier.getIssuerAndSerialNumber();
             for (X509Certificate certificate : certificates) {

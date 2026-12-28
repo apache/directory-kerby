@@ -21,7 +21,7 @@ package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1Integer;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
@@ -56,8 +56,8 @@ public class GeneralSubtree extends Asn1SequenceType {
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new Asn1FieldInfo(GeneralSubtreeField.BASE, GeneralName.class),
-        new ExplicitField(GeneralSubtreeField.MINIMUM, 0, Asn1Integer.class),
-        new ExplicitField(GeneralSubtreeField.MAXMUM, 1, Asn1Integer.class)
+        new ImplicitField(GeneralSubtreeField.MINIMUM, 0, Asn1Integer.class),
+        new ImplicitField(GeneralSubtreeField.MAXMUM, 1, Asn1Integer.class)
     };
 
     public GeneralSubtree() {
@@ -72,16 +72,24 @@ public class GeneralSubtree extends Asn1SequenceType {
         setFieldAs(GeneralSubtreeField.BASE, base);
     }
 
+    /**
+     * @return the minimum, which is 0 if it's absent
+     */
     public int getMinimum() {
-        return getFieldAsInteger(GeneralSubtreeField.MINIMUM);
+        Integer minimum = getFieldAsInteger(GeneralSubtreeField.MINIMUM);
+        return minimum == null ? 0 : minimum;
     }
 
     public void setMinimum(int minimum) {
         setFieldAsInt(GeneralSubtreeField.MINIMUM, minimum);
     }
 
+    /**
+     * @return the maximum, or -1 if it's absent
+     */
     public int getMaximum() {
-        return getFieldAsInteger(GeneralSubtreeField.MAXMUM);
+        Integer maximum = getFieldAsInteger(GeneralSubtreeField.MAXMUM);
+        return maximum == null ? -1 : maximum;
     }
 
     public void setMaxmum(int maxmum) {

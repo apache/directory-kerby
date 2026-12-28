@@ -22,6 +22,7 @@ package org.apache.kerby.x509.type;
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
 import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1Choice;
 
 /**
@@ -54,7 +55,7 @@ public class Target extends Asn1Choice {
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new ExplicitField(TargetField.TARGET_NAME, GeneralName.class),
         new ExplicitField(TargetField.TARGET_GROUP, GeneralName.class),
-        new ExplicitField(TargetField.TARGET_CERT, TargetCert.class),
+        new ImplicitField(TargetField.TARGET_CERT, TargetCert.class),
     };
 
     public Target() {

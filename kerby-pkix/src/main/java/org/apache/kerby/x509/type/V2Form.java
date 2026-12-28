@@ -21,7 +21,7 @@ package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /**
@@ -56,8 +56,8 @@ public class V2Form extends Asn1SequenceType {
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
         new Asn1FieldInfo(V2FormField.ISSUER_NAME, GeneralNames.class),
-        new ExplicitField(V2FormField.BASE_CERTIFICATE_ID, 0, IssuerSerial.class),
-        new ExplicitField(V2FormField.OBJECT_DIGEST_INFO, 1, ObjectDigestInfo.class)
+        new ImplicitField(V2FormField.BASE_CERTIFICATE_ID, 0, IssuerSerial.class),
+        new ImplicitField(V2FormField.OBJECT_DIGEST_INFO, 1, ObjectDigestInfo.class)
     };
 
     public V2Form() {

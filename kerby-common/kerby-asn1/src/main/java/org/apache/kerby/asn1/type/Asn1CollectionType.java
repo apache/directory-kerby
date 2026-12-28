@@ -123,7 +123,8 @@ public abstract class Asn1CollectionType
             any.setDecodeInfo(fieldInfo);
             Asn1Binder.bind(parseItem, any);
         } else {
-            if (parseItem.isContextSpecific()) {
+            // An item for a field that isn't tagged can have a tag from its choice
+            if (parseItem.isContextSpecific() && fieldInfo.isTagged()) {
                 Asn1Binder.bindWithTagging(parseItem, fieldValue,
                     fieldInfo.getTaggingOption());
             } else {

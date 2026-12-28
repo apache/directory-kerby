@@ -21,7 +21,7 @@ package org.apache.kerby.x509.type;
 
 import org.apache.kerby.asn1.Asn1FieldInfo;
 import org.apache.kerby.asn1.EnumType;
-import org.apache.kerby.asn1.ExplicitField;
+import org.apache.kerby.asn1.ImplicitField;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 
 /*
@@ -47,8 +47,8 @@ public class NameConstraints extends Asn1SequenceType {
     }
 
     static Asn1FieldInfo[] fieldInfos = new Asn1FieldInfo[] {
-        new ExplicitField(NameConstraintsField.PERMITTED_SUBTREES, GeneralSubtrees.class),
-        new ExplicitField(NameConstraintsField.EXCLUDED_SUBTREES, GeneralSubtrees.class)
+        new ImplicitField(NameConstraintsField.PERMITTED_SUBTREES, GeneralSubtrees.class),
+        new ImplicitField(NameConstraintsField.EXCLUDED_SUBTREES, GeneralSubtrees.class)
     };
 
     public NameConstraints() {
