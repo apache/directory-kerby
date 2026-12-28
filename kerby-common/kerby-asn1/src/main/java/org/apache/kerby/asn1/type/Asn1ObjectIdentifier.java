@@ -21,6 +21,7 @@ package org.apache.kerby.asn1.type;
 
 import org.apache.kerby.asn1.UniversalTag;
 
+import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 
@@ -52,10 +53,13 @@ public class Asn1ObjectIdentifier extends Asn1Simple<String> {
         setBytes(buffer.array());
     }
 
-    protected void toValue() {
+    protected void toValue() throws IOException {
         StringBuilder sb = new StringBuilder();
 
         byte[] bytes = getBytes();
+        if ((bytes[bytes.length - 1] & 0x80) != 0) {
+            throw new IOException("Bad object identifier, the last component is not complete");
+        }
         byte[][] bytesGroups = group(bytes);
         BigInteger[] coms = convert(bytesGroups);
 

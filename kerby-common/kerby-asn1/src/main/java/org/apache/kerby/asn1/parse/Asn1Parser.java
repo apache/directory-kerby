@@ -75,7 +75,11 @@ public class Asn1Parser {
 
     public static Asn1ParseResult parse(ByteBuffer content) throws IOException {
         Asn1Reader reader = new Asn1Reader(content);
-        return parse(reader, 0, content.limit());
+        Asn1ParseResult parseResult = parse(reader, 0, content.limit());
+        if (parseResult == null) {
+            throw new IOException("No ASN.1 data found");
+        }
+        return parseResult;
     }
 
     public static Asn1ParseResult parse(Asn1Reader reader) throws IOException {

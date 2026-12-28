@@ -151,6 +151,9 @@ public class Asn1Any
     private void blindlyDecode() throws IOException {
         Asn1Type anyValue = Asn1Converter.convert(parseResult, false);
         if (decodeInfo != null && decodeInfo.isTagged()) {
+            if (!(anyValue instanceof Asn1Constructed)) {
+                throw new IOException("Tagged ANY value must be constructed: " + parseResult.simpleInfo());
+            }
             // Escape the wrapper, filtering out EOC markers from indefinite-length encoding
             Asn1Constructed constructed = (Asn1Constructed) anyValue;
             int nonEocCount = 0;
@@ -203,7 +206,7 @@ public class Asn1Any
             throw new IOException("No default constructor?", e);
         }
 
-        if (parseResult.isContextSpecific()) {
+        if (parseResult.isContextSpecific() && decodeInfo != null) {
             Asn1Binder.bindWithTagging(parseResult, result,
                 decodeInfo.getTaggingOption());
         } else {

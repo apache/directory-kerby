@@ -121,12 +121,12 @@ public class Asn1Flags extends Asn1BitString {
 
     @Override
     protected void toValue() throws IOException {
-        super.toValue();
-
-        if (getPadding() != 0 || getValue().length != 4) {
+        // The padding, which must be zero, and 32 bits
+        byte[] bytes = getBytes();
+        if (bytes.length != 5 || bytes[0] != 0) {
             throw new IOException("Bad bitstring decoded as invalid krb flags");
         }
 
-        value2Flags();
+        super.toValue();
     }
 }

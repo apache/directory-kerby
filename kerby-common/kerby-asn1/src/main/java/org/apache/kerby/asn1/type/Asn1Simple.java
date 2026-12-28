@@ -98,6 +98,22 @@ public abstract class Asn1Simple<T> extends AbstractAsn1Type<T> {
         if (leftBytes.length > 0) {
             setBytes(leftBytes);
             toValue();
+        } else if (!canBeEmpty(tag().universalTag())) {
+            throw new IOException("Unexpected empty value for " + tag().typeStr());
+        }
+    }
+
+    private static boolean canBeEmpty(UniversalTag tag) {
+        switch (tag) {
+            case BIT_STRING:
+            case ENUMERATED:
+            case GENERALIZED_TIME:
+            case INTEGER:
+            case OBJECT_IDENTIFIER:
+            case UTC_TIME:
+                return false;
+            default:
+                return true;
         }
     }
 

@@ -20,10 +20,20 @@
 package org.apache.kerby.asn1;
 
 import org.apache.kerby.asn1.type.Asn1Any;
+import org.apache.kerby.asn1.type.Asn1BitString;
+import org.apache.kerby.asn1.type.Asn1Boolean;
+import org.apache.kerby.asn1.type.Asn1Flags;
+import org.apache.kerby.asn1.type.Asn1GeneralizedTime;
 import org.apache.kerby.asn1.type.Asn1Integer;
+import org.apache.kerby.asn1.type.Asn1ObjectIdentifier;
+import org.apache.kerby.asn1.type.Asn1SequenceType;
+import org.apache.kerby.asn1.type.Asn1Type;
+import org.apache.kerby.asn1.type.Asn1UtcTime;
+import org.apache.kerby.asn1.util.HexUtil;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -183,6 +193,70 @@ public class Asn1MalformedInputTest {
         assertThatThrownBy(() -> any.decode(multipleInnerValues))
             .isInstanceOf(IOException.class)
             .hasMessageContaining("exactly one inner value");
+    }
+
+    @Test
+    public void testNoData() {
+        assertMalformed(new Asn1Integer(), "");
+        assertThatThrownBy(() -> Asn1.decode(new byte[0])).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    public void testEmptyPrimitives() {
+        assertMalformed(new Asn1Integer(), "0200");
+        assertMalformed(new Asn1Boolean(), "0100");
+        assertMalformed(new Asn1BitString(), "0300");
+        assertMalformed(new Asn1Flags(), "0300");
+        assertMalformed(new Asn1ObjectIdentifier(), "0600");
+        assertMalformed(new Asn1UtcTime(), "1700");
+        assertMalformed(new Asn1GeneralizedTime(), "1800");
+    }
+
+    @Test
+    public void testFlagsWithBadLength() {
+        for (String flags : new String[] {"030100", "03020040", "030400000000", "0306000000000000", "03050100000000"}) {
+            assertMalformed(new Asn1Flags(), flags);
+        }
+    }
+
+    @Test
+    public void testObjectIdentifierWithIncompleteComponent() {
+        assertMalformed(new Asn1ObjectIdentifier(), "060181");
+        assertMalformed(new Asn1ObjectIdentifier(), "06022a86");
+        assertMalformed(new Asn1ObjectIdentifier(), "06032a8686");
+    }
+
+    @Test
+    public void testBadTimes() {
+        for (String time : new String[] {"2026", "20260101", "2026010100000Z", "2026010100.5Z",
+            "20260101000000+01", "aaaaaaaaaaaaaaZ"}) {
+            assertMalformed(new Asn1GeneralizedTime(), string(0x18, time));
+        }
+        for (String time : new String[] {"26", "2601010", "26010100000000Z", "aaaaaaaaaaaaZ"}) {
+            assertMalformed(new Asn1UtcTime(), string(0x17, time));
+        }
+    }
+
+    @Test
+    public void testTaggedAnyWithPrimitiveTag() {
+        Asn1Any any = new Asn1Any();
+        any.setDecodeInfo(new Asn1FieldInfo(TestFields.F0, 0, Asn1Any.class, false));
+        assertMalformed(any, "800101");
+    }
+
+    @Test
+    public void testUnusedField() {
+        Asn1FieldInfo[] fields = {new ExplicitField(TestFields.F0, null)};
+        assertMalformed(new Asn1SequenceType(fields) { }, "3005a003020101");
+    }
+
+    static void assertMalformed(Asn1Type value, String hex) {
+        assertThatThrownBy(() -> value.decode(HexUtil.hex2bytes(hex))).as(hex).isInstanceOf(IOException.class);
+    }
+
+    private static String string(int tag, String value) {
+        return String.format("%02x%02x", tag, value.length())
+            + HexUtil.bytesToHex(value.getBytes(StandardCharsets.US_ASCII));
     }
 
     private enum TestFields implements EnumType {

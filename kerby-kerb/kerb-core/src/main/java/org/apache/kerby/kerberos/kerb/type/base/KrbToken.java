@@ -93,6 +93,9 @@ public class KrbToken extends KrbTokenBase implements AuthToken {
     public void decode(Asn1ParseResult parseResult) throws IOException {
         super.decode(parseResult);
         if (getTokenValue() != null) {
+            if (getTokenFormat() == TokenFormat.NONE) {
+                throw new IOException("Unknown token format");
+            }
             TokenDecoder decoder = getTokenDecoder(getTokenFormat());
             // Allow unsigned JWTs here because this is not the original
             // client-to-KDC token validation step. The KDC has already
@@ -101,6 +104,9 @@ public class KrbToken extends KrbTokenBase implements AuthToken {
             // Kerberos itself.
             decoder.setRequireSignedTokens(false);
             this.innerToken = decoder.decodeFromBytes(getTokenValue());
+            if (innerToken == null) {
+                throw new IOException("Invalid token");
+            }
             setTokenType();
         }
     }
