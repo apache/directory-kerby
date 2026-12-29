@@ -203,6 +203,42 @@ public class PkinitPreauthTest {
     }
 
     @Test
+    public void testPkAsRepIsNotAccepted() throws Exception {
+        PaDataEntry pkAsRep = new PaDataEntry(PaDataType.PK_AS_REP, new byte[0]);
+        assertRejected(sendPaData("alice", pkAsRep), KrbErrorCode.KDC_ERR_PREAUTH_REQUIRED);
+        assertRejected(sendPaData("alice", new PaDataEntry(PaDataType.PK_AS_REP, KrbCodec.encode(new PaPkAsReq()))),
+                KrbErrorCode.KDC_ERR_PREAUTH_REQUIRED);
+
+        // It doesn't hide an invalid PK_AS_REQ either
+        PaPkAsReq unsigned = new PaPkAsReq();
+        unsigned.setSignedAuthPack(new byte[] {0x30, 0x00});
+        PaDataEntry pkAsReq = new PaDataEntry(PaDataType.PK_AS_REQ, KrbCodec.encode(unsigned));
+        assertThat(sendPaData("alice", pkAsRep, pkAsReq)).isInstanceOf(KrbError.class);
+        assertThat(sendPaData("alice", pkAsReq, pkAsRep)).isInstanceOf(KrbError.class);
+    }
+
+    private KrbMessage sendPaData(String client, PaDataEntry... entries) throws Exception {
+        KdcReqBody body = new KdcReqBody();
+        body.setKdcOptions(new KdcOptions());
+        body.setCname(new PrincipalName(client, NameType.NT_PRINCIPAL));
+        body.setRealm(REALM);
+        body.setSname(new PrincipalName("krbtgt/" + REALM + "@" + REALM, NameType.NT_SRV_INST));
+        body.setTill(KerberosTime.now().extend(KerberosTime.DAY));
+        body.setNonce(1234);
+        body.setEtypes(Collections.singletonList(EncryptionType.AES128_CTS_HMAC_SHA1_96));
+
+        PaData paData = new PaData();
+        for (PaDataEntry entry : entries) {
+            paData.addElement(entry);
+        }
+        AsReq asReq = new AsReq();
+        asReq.setReqBody(body);
+        asReq.setPaData(paData);
+        return KrbCodec.decodeMessage(kdcHandler.handleMessage(ByteBuffer.wrap(KrbCodec.encode(asReq)), false,
+                InetAddress.getLoopbackAddress()));
+    }
+
+    @Test
     public void testSignatureWithOtherKey() throws Exception {
         // The certificate is public, so anyone can send it
         assertRejected(send("alice", authPack -> signedData(authPack, "alice",

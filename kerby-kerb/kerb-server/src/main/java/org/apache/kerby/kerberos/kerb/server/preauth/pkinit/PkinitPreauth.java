@@ -247,9 +247,11 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
                     System.out.println("rsa");
                 }
             }
+            return true;
         }
 
-        return true;
+        // PK_AS_REP is only sent by the KDC, so it doesn't authenticate a client
+        return false;
     }
 
     private static SignedData decodeSignedData(byte[] signedAuthPack) throws KrbException {
