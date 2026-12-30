@@ -24,6 +24,7 @@ import org.apache.kerby.kerberos.kerb.KrbConstant;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
+import org.apache.kerby.kerberos.kerb.common.KrbUtil;
 import org.apache.kerby.kerberos.kerb.crypto.CheckSumHandler;
 import org.apache.kerby.kerberos.kerb.request.KrbIdentity;
 import org.apache.kerby.kerberos.kerb.server.KdcContext;
@@ -96,6 +97,19 @@ public class TgsRequest extends KdcRequest {
     @Override
     protected void checkClient() throws KrbException {
         // Nothing to do at this phase because client couldn't be checked out yet.
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected void checkPolicy() throws KrbException {
+        super.checkPolicy();
+        if (getToken() != null) {
+            checkAnonymous(new PrincipalName(getToken().getSubject()));
+        } else if (tgtTicket != null) {
+            checkAnonymous(tgtTicket.getEncPart().getCname());
+        }
     }
 
     /**
@@ -272,7 +286,7 @@ public class TgsRequest extends KdcRequest {
 
         TgsRep reply = new TgsRep();
 
-        if (getClientEntry() == null) {
+        if (getClientEntry() == null || KrbUtil.isAnonymousPrincipal(ticket.getEncPart().getCname())) {
             reply.setCname(ticket.getEncPart().getCname());
             reply.setCrealm(ticket.getEncPart().getCrealm());
         } else {
