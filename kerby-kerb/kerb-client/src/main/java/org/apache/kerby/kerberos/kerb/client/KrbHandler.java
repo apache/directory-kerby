@@ -215,11 +215,33 @@ public abstract class KrbHandler {
                 kdcRequest.resetPrequthContxt();
                 handleRequest(kdcRequest, false);
                 LOG.info("Retry with the new kdc request including pre-authentication.");
+            } else if (error.getErrorCode() == KrbErrorCode.KDC_ERR_ETYPE_NOSUPP
+                    && isTimestampSentUnasked(kdcRequest)) {
+                // Without the timestamp, the KDC tells which encryption types can be used for it
+                LOG.info("Ask the KDC for its encryption types.");
+                kdcRequest.incrementPreauthRetryCount();
+                kdcRequest.setPreauthRequired(false);
+                kdcRequest.resetPrequthContxt();
+                kdcRequest.clearReqBody();
+                handleRequest(kdcRequest, false);
             } else {
                 LOG.info(error.getErrorCode().getMessage());
                 throw new KrbException(error.getErrorCode(), error.getEtext());
             }
         }
+    }
+
+    /**
+     * Check if the first request contained a timestamp, which was encrypted with the preferred type
+     * although the client also permits other types.
+     */
+    private boolean isTimestampSentUnasked(KdcRequest kdcRequest) throws KrbException {
+        KdcReq kdcReq = kdcRequest.getKdcReq();
+        return kdcRequest.getPreauthRetryCount() == 0
+                && kdcRequest.getTotalPreauthRetryCount() < MAX_TOTAL_PREAUTH_RETRIES
+                && kdcRequest.getAllowedEncryptionTypes().size() > 1
+                && kdcReq != null && kdcReq.getPaData() != null
+                && kdcReq.getPaData().findEntry(PaDataType.ENC_TIMESTAMP) != null;
     }
 
     private byte[] validateS2kParams(EncryptionType etype, byte[] s2kParams)

@@ -62,7 +62,7 @@ public class KrbHandlerEtypeAliasTest {
     @TestFactory
     public Stream<DynamicTest> testConfiguredAliases() {
         return Stream.of("aes256-cts", "aes128-cts", "rc4-hmac", "arcfour-hmac-md5",
-                "des3-hmac-sha1")
+                "des3-hmac-sha1", "camellia128-cts", "camellia256-cts")
                 .map(alias -> dynamicTest(alias, () -> {
                     KdcRequest request = newRequest(alias);
                     assertThat(request.getContext().getConfig().getEncryptionTypes())
@@ -71,16 +71,14 @@ public class KrbHandlerEtypeAliasTest {
                 }));
     }
 
-    @TestFactory
-    public Stream<DynamicTest> testCamelliaOrderingIsUnchanged() {
-        return Stream.of("camellia128-cts", "camellia256-cts")
-                .map(alias -> dynamicTest(alias, () -> {
-                    EncryptionType canonical = EncryptionType.fromValue(EncryptionType.fromName(alias).getValue());
-                    // The existing strength ordering does not support either Camellia spelling.
-                    assertThrows(IllegalArgumentException.class, () -> newRequest(alias).getEncryptionTypes());
-                    assertThrows(IllegalArgumentException.class,
-                            () -> newRequest(canonical.getName()).getEncryptionTypes());
-                }));
+    @Test
+    public void testOrder() throws Exception {
+        KdcRequest request = newRequest("des-cbc-md5 arcfour-hmac des3-cbc-sha1 camellia128-cts-cmac "
+                + "aes128-cts-hmac-sha1-96 camellia256-cts-cmac aes256-cts-hmac-sha1-96");
+        assertThat(request.getEncryptionTypes()).containsExactly(EncryptionType.AES256_CTS_HMAC_SHA1_96,
+                EncryptionType.CAMELLIA256_CTS_CMAC, EncryptionType.AES128_CTS_HMAC_SHA1_96,
+                EncryptionType.CAMELLIA128_CTS_CMAC, EncryptionType.DES3_CBC_SHA1, EncryptionType.ARCFOUR_HMAC,
+                EncryptionType.DES_CBC_MD5);
     }
 
     @Test
@@ -167,8 +165,6 @@ public class KrbHandlerEtypeAliasTest {
 
     @TestFactory
     public Stream<DynamicTest> testCamelliaIterationCounts() {
-        // Camellia is not supported by the client's strength-ordering helper.
-        // Exercise only the parameter validator, without changing that boundary.
         return Stream.of(EncryptionType.CAMELLIA128_CTS_CMAC, EncryptionType.CAMELLIA128_CTS,
                 EncryptionType.CAMELLIA256_CTS_CMAC, EncryptionType.CAMELLIA256_CTS)
                 .flatMap(type -> IntStream.of(0, 1, 4096, 32767, 32768, 1_000_000, 1_000_001, -1)

@@ -32,6 +32,7 @@ import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -44,11 +45,13 @@ public class EncryptionUtil {
     private static final Map<String, String> CIPHER_ALGO_MAP = new LinkedHashMap<>();
 
     static {
+        CIPHER_ALGO_MAP.put("aes256", "AES256");
+        CIPHER_ALGO_MAP.put("camellia256", "Camellia256");
+        CIPHER_ALGO_MAP.put("aes128", "AES128");
+        CIPHER_ALGO_MAP.put("camellia128", "Camellia128");
+        CIPHER_ALGO_MAP.put("des3", "DESede");
         CIPHER_ALGO_MAP.put("rc4", "ArcFourHmac");
         CIPHER_ALGO_MAP.put("arcfour", "ArcFourHmac");
-        CIPHER_ALGO_MAP.put("aes256", "AES256");
-        CIPHER_ALGO_MAP.put("aes128", "AES128");
-        CIPHER_ALGO_MAP.put("des3", "DESede");
         CIPHER_ALGO_MAP.put("des", "DES");
     }
 
@@ -75,7 +78,7 @@ public class EncryptionUtil {
     public static List<EncryptionType> orderEtypesByStrength(List<EncryptionType> etypes) {
         List<EncryptionType> ordered = new ArrayList<>(etypes.size());
 
-        for (String algo : CIPHER_ALGO_MAP.values()) {
+        for (String algo : new LinkedHashSet<>(CIPHER_ALGO_MAP.values())) {
             for (EncryptionType encType : etypes) {
                 String foundAlgo = getAlgoNameFromEncType(encType);
 
