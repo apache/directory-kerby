@@ -52,7 +52,8 @@ public class Asn1Parser {
 
             container.addItem(asn1Obj);
 
-            pos += asn1Obj.getEncodingLength();
+            // The header may be longer than necessary, so its length can't be computed
+            pos = asn1Obj.getBodyEnd();
             if (asn1Obj.isEOC()) {
                 if (container.isDefinitiveLength()) {
                     throw new IOException("EOC is not allowed inside definite-length ASN.1 container");
