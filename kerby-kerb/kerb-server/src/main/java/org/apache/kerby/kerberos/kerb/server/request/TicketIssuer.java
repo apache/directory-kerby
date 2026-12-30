@@ -22,6 +22,7 @@ package org.apache.kerby.kerberos.kerb.server.request;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
+import org.apache.kerby.kerberos.kerb.common.KrbUtil;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.request.KdcClientRequest;
 import org.apache.kerby.kerberos.kerb.server.KdcConfig;
@@ -34,7 +35,6 @@ import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
 import org.apache.kerby.kerberos.kerb.type.base.HostAddresses;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.apache.kerby.kerberos.kerb.type.base.KrbMessageType;
-import org.apache.kerby.kerberos.kerb.type.base.NameType;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.base.TransitedEncoding;
 import org.apache.kerby.kerberos.kerb.type.base.TransitedEncodingType;
@@ -132,7 +132,10 @@ public abstract class TicketIssuer {
         encTicketPart.setKey(sessionKey);
 
         PrincipalName clientPrincipal = getclientPrincipal();
-        encTicketPart.setCname(getclientPrincipal());
+        encTicketPart.setCname(clientPrincipal);
+        if (KrbUtil.isAnonymousPrincipal(clientPrincipal)) {
+            ticketFlags.setFlag(TicketFlag.ANONYMOUS);
+        }
 
         if (clientPrincipal.getRealm() != null) {
             encTicketPart.setCrealm(clientPrincipal.getRealm());
@@ -268,11 +271,10 @@ public abstract class TicketIssuer {
         if (kdcRequest.isToken()) {
             return new PrincipalName(kdcRequest.getToken().getSubject());
         } else {
-            PrincipalName principalName = getKdcReq().getReqBody().getCname();
             if (getKdcRequest().isAnonymous()) {
-                principalName.setNameType(NameType.NT_WELLKNOWN);
+                return KrbUtil.makeAnonymousPrincipal();
             }
-            return principalName;
+            return getKdcReq().getReqBody().getCname();
         }
     }
 

@@ -99,7 +99,6 @@ public abstract class KdcRequest {
     private AuthToken token;
     private boolean isToken = false;
     private boolean isPkinit = false;
-    private boolean isAnonymous = false;
     private EncryptionKey sessionKey;
     private ByteBuffer reqPackage;
     private boolean isHttps = false;
@@ -755,6 +754,26 @@ public abstract class KdcRequest {
     }
 
     /**
+     * Check the rules for anonymous clients.
+     *
+     * @param client The name of the client
+     * @throws org.apache.kerby.kerberos.kerb.KrbException e
+     */
+    protected void checkAnonymous(PrincipalName client) throws KrbException {
+        boolean isAnonymousClient = KrbUtil.isAnonymousPrincipal(client);
+        if (isAnonymous() && !isAnonymousClient) {
+            LOG.warn("An anonymous ticket was requested for a client that is not anonymous.");
+            throw new KrbException(KrbErrorCode.KDC_ERR_BADOPTION);
+        }
+        PrincipalName server = getKdcReq().getReqBody().getSname();
+        if (isAnonymousClient && kdcContext.getConfig().isRestrictAnonymousToTgt()
+                && (server == null || !getTgsPrincipal().getNameStrings().equals(server.getNameStrings()))) {
+            LOG.warn("Anonymous clients are restricted to tickets for the TGS.");
+            throw new KrbException(KrbErrorCode.KDC_ERR_POLICY);
+        }
+    }
+
+    /**
      * Check client.
      *
      * @throws org.apache.kerby.kerberos.kerb.KrbException e
@@ -768,13 +787,6 @@ public abstract class KdcRequest {
      */
     protected void preauth() throws KrbException {
         KdcReq request = getKdcReq();
-        if (isAnonymous && !isPkinit) {
-            LOG.info("Need PKINIT.");
-            KrbError krbError = makePreAuthenticationError(kdcContext, request,
-                KrbErrorCode.KDC_ERR_PREAUTH_REQUIRED, true);
-            throw new KdcRecoverableException(krbError);
-        }
-
         PaData preAuthData = request.getPaData();
         if (preAuthData != null && !preAuthData.isEmpty()) {
             boolean preAuthenticated = getPreauthHandler().verify(this, preAuthData);

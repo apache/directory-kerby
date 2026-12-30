@@ -164,6 +164,13 @@ addprinc -randkey WELLKNOWN/ANONYMOUS
 sh bin/kinit.sh -conf [client-conf-dir] -n
 ```
 The resulting tickets will have the client name WELLKNOWN/ANONYMOUS@WELLKNOWN:ANONYMOUS.
+The KDC refuses requests for an anonymous ticket from any other client.
+
+By default, anonymous clients can get tickets for any service. To only allow them to get a TGT, for example to use it as FAST
+armor, set this in the [kdcdefaults] section of the KDC's kdc.conf file:
+```
+restrict_anonymous_to_tgt = true
+```
 
 By default, the KDC requires a Diffie-Hellman group of at least 2048 bits. Kerby clients before 2.1.3 always use a 1024 bit
 group, which is weak. If they can't be upgraded yet, allow it in the [kdcdefaults] section of the KDC's kdc.conf file:

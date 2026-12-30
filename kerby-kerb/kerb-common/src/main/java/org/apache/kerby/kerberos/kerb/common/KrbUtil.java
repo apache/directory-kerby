@@ -24,6 +24,8 @@ import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.type.base.NameType;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 
+import java.util.Arrays;
+
 public class KrbUtil {
 
     public static final String ANONYMOUS_PRINCIPAL = "ANONYMOUS@WELLKNOWN:ANONYMOUS";
@@ -83,16 +85,19 @@ public class KrbUtil {
             throws KrbException {
 
         if (princ1 != null && princ2 != null) {
-            princ1.setRealm(null);
-            princ2.setRealm(null);
-            if (princ1.getName().equals(princ2.getName())) {
-                return true;
-            } else {
-                return false;
-            }
+            return princ1.getNameStrings().equals(princ2.getNameStrings());
         } else {
             throw new KrbException("principal can't be null.");
         }
+    }
+
+    /**
+     * Check if a principal has the anonymous name of RFC 8062, WELLKNOWN/ANONYMOUS, in any realm.
+     * @param principal The principal name
+     * @return true if the name is anonymous
+     */
+    public static boolean isAnonymousPrincipal(PrincipalName principal) {
+        return Arrays.asList(KRB5_WELLKNOWN_NAMESTR, KRB5_ANONYMOUS_PRINCSTR).equals(principal.getNameStrings());
     }
 
     public static PrincipalName makeAnonymousPrincipal() {

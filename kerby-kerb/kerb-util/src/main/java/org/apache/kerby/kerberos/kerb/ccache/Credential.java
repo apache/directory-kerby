@@ -58,7 +58,9 @@ public class Credential {
     public Credential(TgtTicket tgt) {
         PrincipalName clientPrincipal = tgt.getClientPrincipal();
 
-        clientPrincipal.setRealm(tgt.getRealm());
+        if (clientPrincipal.getRealm() == null) {
+            clientPrincipal.setRealm(tgt.getRealm());
+        }
 
         init(tgt, clientPrincipal);
     }

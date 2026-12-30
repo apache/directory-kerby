@@ -38,9 +38,10 @@ import org.apache.kerby.cms.type.SignerIdentifier;
 import org.apache.kerby.cms.type.SignerInfo;
 import org.apache.kerby.cms.type.SignerInfos;
 import org.apache.kerby.kerberos.kerb.KrbCodec;
+import org.apache.kerby.kerberos.kerb.KrbConstant;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.common.CheckSumUtil;
-import org.apache.kerby.kerberos.kerb.common.KrbUtil;
+import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
 import org.apache.kerby.kerberos.kerb.common.PrivateKeyReader;
 import org.apache.kerby.kerberos.kerb.crypto.EncryptionHandler;
 import org.apache.kerby.kerberos.kerb.crypto.dh.DhGroup;
@@ -59,12 +60,14 @@ import org.apache.kerby.kerberos.kerb.server.preauth.PreauthHandler;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSumType;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
+import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
 import org.apache.kerby.kerberos.kerb.type.base.KrbError;
 import org.apache.kerby.kerberos.kerb.type.base.KrbMessage;
 import org.apache.kerby.kerberos.kerb.type.base.NameType;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.kdc.AsRep;
 import org.apache.kerby.kerberos.kerb.type.kdc.AsReq;
+import org.apache.kerby.kerberos.kerb.type.kdc.KdcOption;
 import org.apache.kerby.kerberos.kerb.type.kdc.KdcOptions;
 import org.apache.kerby.kerberos.kerb.type.kdc.KdcReqBody;
 import org.apache.kerby.kerberos.kerb.type.pa.PaData;
@@ -73,6 +76,8 @@ import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.AuthPack;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PaPkAsReq;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PkAuthenticator;
+import org.apache.kerby.kerberos.kerb.type.ticket.EncTicketPart;
+import org.apache.kerby.kerberos.kerb.type.ticket.TicketFlag;
 import org.apache.kerby.x500.type.Name;
 import org.apache.kerby.x509.type.AlgorithmIdentifier;
 import org.apache.kerby.x509.type.AttributeValues;
@@ -109,12 +114,15 @@ public class PkinitPreauthTest {
     private KdcHandler kdcHandler;
     private DHParameterSpec dhGroup = DhGroup.MODP_GROUP14;
     private BigInteger dhPublicValue;
+    private boolean anonymous;
+    private String server = "krbtgt/" + REALM;
 
     @BeforeEach
     public void setUp() throws Exception {
         backend = new MemoryIdentityBackend();
         backend.initialize();
-        for (String name : new String[] {"krbtgt/" + REALM, "alice", "admin"}) {
+        for (String name : new String[] {"krbtgt/" + REALM, "alice", "admin",
+            KrbConstant.ANONYMOUS_PRINCIPAL}) {
             KrbIdentity identity = new KrbIdentity(name + "@" + REALM);
             identity.addKey(EncryptionHandler.random2Key(EncryptionType.AES128_CTS_HMAC_SHA1_96));
             identity.setExpireTime(KerberosTime.now().extend(KerberosTime.DAY));
@@ -301,6 +309,81 @@ public class PkinitPreauthTest {
         }
     }
 
+    @Test
+    public void testAnonymous() throws Exception {
+        anonymous = true;
+        KrbMessage reply = requestAnonymous(KrbConstant.ANONYMOUS_PRINCIPAL);
+        assertThat(reply).isInstanceOf(AsRep.class);
+        AsRep asRep = (AsRep) reply;
+        assertThat(asRep.getCname().getNameStrings()).containsExactly("WELLKNOWN", "ANONYMOUS");
+        assertThat(asRep.getCname().getNameType()).isEqualTo(NameType.NT_WELLKNOWN);
+        assertThat(asRep.getCrealm()).isEqualTo("WELLKNOWN:ANONYMOUS");
+
+        EncTicketPart ticket = decryptTicket(asRep);
+        assertThat(ticket.getCname().getNameStrings()).containsExactly("WELLKNOWN", "ANONYMOUS");
+        assertThat(ticket.getCname().getNameType()).isEqualTo(NameType.NT_WELLKNOWN);
+        assertThat(ticket.getCrealm()).isEqualTo("WELLKNOWN:ANONYMOUS");
+        assertThat(ticket.getFlags().isFlagSet(TicketFlag.ANONYMOUS)).isTrue();
+    }
+
+    @Test
+    public void testAnonymousRequestWithOtherName() throws Exception {
+        anonymous = true;
+        for (String name : new String[] {"admin", "krbtgt/" + REALM, "unknown", "ANONYMOUS", "WELLKNOWN",
+            KrbConstant.ANONYMOUS_PRINCIPAL + "/admin", "wellknown/anonymous"}) {
+            assertRejected(requestAnonymous(name), KrbErrorCode.KDC_ERR_BADOPTION);
+        }
+        assertRejected(request("alice", "alice"), KrbErrorCode.KDC_ERR_BADOPTION);
+        assertRejected(send("alice", null), KrbErrorCode.KDC_ERR_BADOPTION);
+    }
+
+    @Test
+    public void testAnonymousNameWithoutOption() throws Exception {
+        assertRejected(requestAnonymous(KrbConstant.ANONYMOUS_PRINCIPAL), KrbErrorCode.KDC_ERR_BADOPTION);
+    }
+
+    @Test
+    public void testAnonymousRequiresPkinit() throws Exception {
+        kdcConfig.setBoolean(KdcConfigKey.PREAUTH_REQUIRED, false);
+        startKdc();
+        anonymous = true;
+        assertRejected(send(KrbConstant.ANONYMOUS_PRINCIPAL, null), KrbErrorCode.KDC_ERR_PREAUTH_REQUIRED);
+    }
+
+    @Test
+    public void testRestrictAnonymousToTgt() throws Exception {
+        anonymous = true;
+        server = "admin";
+        assertThat(requestAnonymous(KrbConstant.ANONYMOUS_PRINCIPAL)).isInstanceOf(AsRep.class);
+        kdcConfig.setBoolean(KdcConfigKey.RESTRICT_ANONYMOUS_TO_TGT, true);
+        startKdc();
+        assertRejected(requestAnonymous(KrbConstant.ANONYMOUS_PRINCIPAL), KrbErrorCode.KDC_ERR_POLICY);
+        server = "krbtgt/" + REALM;
+        assertThat(requestAnonymous(KrbConstant.ANONYMOUS_PRINCIPAL)).isInstanceOf(AsRep.class);
+        anonymous = false;
+        server = "admin";
+        assertIssued(request("alice", "alice"), "alice");
+    }
+
+    @Test
+    public void testNamedTicketIsNotAnonymous() throws Exception {
+        EncTicketPart ticket = decryptTicket((AsRep) request("alice", "alice"));
+        assertThat(ticket.getCname().getNameStrings()).containsExactly("alice");
+        assertThat(ticket.getCrealm()).isEqualTo(REALM);
+        assertThat(ticket.getFlags().isFlagSet(TicketFlag.ANONYMOUS)).isFalse();
+    }
+
+    private KrbMessage requestAnonymous(String client) throws Exception {
+        return send(client, authPack -> PkinitCrypto.eContentInfoCreate(authPack,
+                PkinitPlgCryptoContext.getIdPkinitAuthDataOID()));
+    }
+
+    private EncTicketPart decryptTicket(AsRep reply) throws Exception {
+        return EncryptionUtil.unseal(reply.getTicket().getEncryptedEncPart(),
+                backend.getIdentity("krbtgt/" + REALM + "@" + REALM).getKey(EncryptionType.AES128_CTS_HMAC_SHA1_96),
+                KeyUsage.KDC_REP_TICKET, EncTicketPart.class);
+    }
+
     private static void assertIssued(KrbMessage reply, String client) {
         assertThat(reply).isInstanceOf(AsRep.class);
         assertThat(((AsRep) reply).getCname().getNameStrings()).containsExactly(client);
@@ -318,22 +401,28 @@ public class PkinitPreauthTest {
 
     private KrbMessage send(String client, Signer signer) throws Exception {
         KdcReqBody body = new KdcReqBody();
-        body.setKdcOptions(new KdcOptions());
+        KdcOptions kdcOptions = new KdcOptions();
+        kdcOptions.setFlag(KdcOption.REQUEST_ANONYMOUS, anonymous);
+        body.setKdcOptions(kdcOptions);
         body.setCname(new PrincipalName(client, NameType.NT_PRINCIPAL));
         body.setRealm(REALM);
-        body.setSname(KrbUtil.makeTgsPrincipal(REALM));
+        body.setSname(new PrincipalName(server + "@" + REALM, NameType.NT_SRV_INST));
         body.setTill(KerberosTime.now().extend(KerberosTime.DAY));
         body.setNonce(1234);
         body.setEtypes(Collections.singletonList(EncryptionType.AES128_CTS_HMAC_SHA1_96));
 
         PaPkAsReq paPkAsReq = new PaPkAsReq();
-        paPkAsReq.setSignedAuthPack(signer.sign(KrbCodec.encode(authPack(body))));
+        if (signer != null) {
+            paPkAsReq.setSignedAuthPack(signer.sign(KrbCodec.encode(authPack(body))));
+        }
         PaData paData = new PaData();
         paData.addElement(new PaDataEntry(PaDataType.PK_AS_REQ, KrbCodec.encode(paPkAsReq)));
 
         AsReq asReq = new AsReq();
         asReq.setReqBody(body);
-        asReq.setPaData(paData);
+        if (signer != null) {
+            asReq.setPaData(paData);
+        }
         ByteBuffer reply = kdcHandler.handleMessage(ByteBuffer.wrap(KrbCodec.encode(asReq)), false,
                 InetAddress.getLoopbackAddress());
         return KrbCodec.decodeMessage(reply);

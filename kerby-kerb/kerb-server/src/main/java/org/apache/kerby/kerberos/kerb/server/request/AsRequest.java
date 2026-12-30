@@ -22,16 +22,18 @@ package org.apache.kerby.kerberos.kerb.server.request;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.EncryptionUtil;
+import org.apache.kerby.kerberos.kerb.common.KrbUtil;
 import org.apache.kerby.kerberos.kerb.request.KrbIdentity;
 import org.apache.kerby.kerberos.kerb.server.KdcContext;
+import org.apache.kerby.kerberos.kerb.server.KdcRecoverableException;
 import org.apache.kerby.kerberos.kerb.type.KerberosTime;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptedData;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.KeyUsage;
+import org.apache.kerby.kerberos.kerb.type.base.KrbError;
 import org.apache.kerby.kerberos.kerb.type.base.LastReq;
 import org.apache.kerby.kerberos.kerb.type.base.LastReqEntry;
 import org.apache.kerby.kerberos.kerb.type.base.LastReqType;
-import org.apache.kerby.kerberos.kerb.type.base.NameType;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.kdc.AsRep;
 import org.apache.kerby.kerberos.kerb.type.kdc.AsReq;
@@ -67,6 +69,11 @@ public class AsRequest extends KdcRequest {
             LOG.warn("Client principal name is null.");
             throw new KrbException(KrbErrorCode.KDC_ERR_C_PRINCIPAL_UNKNOWN);
         }
+        checkAnonymous(clientPrincipal);
+        if (!isAnonymous() && KrbUtil.isAnonymousPrincipal(clientPrincipal)) {
+            LOG.warn("The anonymous client did not request an anonymous ticket.");
+            throw new KrbException(KrbErrorCode.KDC_ERR_BADOPTION);
+        }
         String clientRealm = request.getReqBody().getRealm();
         if (clientRealm == null || clientRealm.isEmpty()) {
             clientRealm = getKdcContext().getKdcRealm();
@@ -86,10 +93,6 @@ public class AsRequest extends KdcRequest {
             throw new KrbException(KrbErrorCode.KDC_ERR_C_PRINCIPAL_UNKNOWN);
         }
 
-        if (isAnonymous()) {
-            clientEntry.setPrincipal(new PrincipalName(clientPrincipal.getName(), NameType.NT_WELLKNOWN));
-        }
-
         setClientEntry(clientEntry);
 
         EncryptionKey clientKey = findKey(clientEntry);
@@ -97,6 +100,20 @@ public class AsRequest extends KdcRequest {
             // Otherwise the preauth may have set the key, or may do so later
             setClientKey(clientKey);
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected void preauth() throws KrbException {
+        if (isAnonymous() && !isPkinit()) {
+            LOG.info("Need PKINIT.");
+            KrbError krbError = makePreAuthenticationError(getKdcContext(), getKdcReq(),
+                KrbErrorCode.KDC_ERR_PREAUTH_REQUIRED, true);
+            throw new KdcRecoverableException(krbError);
+        }
+        super.preauth();
     }
 
     /**
@@ -123,8 +140,13 @@ public class AsRequest extends KdcRequest {
         AsRep reply = new AsRep();
         reply.setTicket(ticket);
 
-        reply.setCname(getClientEntry().getPrincipal());
-        reply.setCrealm(getKdcContext().getKdcRealm());
+        if (isAnonymous()) {
+            reply.setCname(ticket.getEncPart().getCname());
+            reply.setCrealm(ticket.getEncPart().getCrealm());
+        } else {
+            reply.setCname(getClientEntry().getPrincipal());
+            reply.setCrealm(getKdcContext().getKdcRealm());
+        }
 
         EncKdcRepPart encKdcRepPart = makeEncKdcRepPart();
         reply.setEncPart(encKdcRepPart);
