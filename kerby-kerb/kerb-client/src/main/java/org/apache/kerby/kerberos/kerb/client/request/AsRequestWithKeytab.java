@@ -25,12 +25,16 @@ import org.apache.kerby.kerberos.kerb.client.KrbContext;
 import org.apache.kerby.kerberos.kerb.client.KrbOption;
 import org.apache.kerby.kerberos.kerb.keytab.Keytab;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
+import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 public class AsRequestWithKeytab extends AsRequest {
+    private Keytab keytab;
 
     public AsRequestWithKeytab(KrbContext context) {
         super(context);
@@ -38,7 +42,32 @@ public class AsRequestWithKeytab extends AsRequest {
         setAllowedPreauth(PaDataType.ENC_TIMESTAMP);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * The types that the keytab has a key for come first.
+     */
+    @Override
+    public List<EncryptionType> getEncryptionTypes() {
+        List<EncryptionType> withKey = new ArrayList<>();
+        List<EncryptionType> withoutKey = new ArrayList<>();
+        for (EncryptionType encryptionType : super.getEncryptionTypes()) {
+            boolean hasKey = getKeytab() != null
+                && getKeytab().getKey(getClientPrincipal(), encryptionType) != null;
+            (hasKey ? withKey : withoutKey).add(encryptionType);
+        }
+        withKey.addAll(withoutKey);
+        return withKey;
+    }
+
     private Keytab getKeytab() {
+        if (keytab == null) {
+            keytab = loadKeytab();
+        }
+        return keytab;
+    }
+
+    private Keytab loadKeytab() {
         File keytabFile = null;
         KOptions kOptions = getRequestOptions();
 
@@ -59,14 +88,13 @@ public class AsRequestWithKeytab extends AsRequest {
             }
         }
 
-        Keytab keytab = null;
         try {
-            keytab = Keytab.loadKeytab(keytabFile);
+            return Keytab.loadKeytab(keytabFile);
         } catch (IOException e) {
             String path = keytabFile != null ? keytabFile.getAbsolutePath() : "";
             System.err.println("Can not load keytab from file" + path);
+            return null;
         }
-        return keytab;
     }
 
     @Override
