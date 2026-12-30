@@ -84,7 +84,7 @@ Similar to [MIT krb5 encryption types](http://web.mit.edu/kerberos/krb5-1.14/doc
 | des-cbc-crc | DES cbc mode with CRC-32 (weak) |
 | des-cbc-md4 | DES cbc mode with RSA-MD4 (weak) |
 | des-cbc-md5 | DES cbc mode with RSA-MD5 (weak) |
-| des3-cbc-sha1 des3-hmac-sha1 des3-cbc-sha1-kd | Triple DES cbc mode with HMAC/sha1 |
+| des3-cbc-sha1 des3-hmac-sha1 des3-cbc-sha1-kd | Triple DES cbc mode with HMAC/sha1 (deprecated) |
 | des-hmac-sha1 | DES with HMAC/sha1 (weak) |
 | aes256-cts-hmac-sha1-96 aes256-cts AES-256 | CTS mode with 96-bit SHA-1 HMAC |
 | aes128-cts-hmac-sha1-96 aes128-cts AES-128 | CTS mode with 96-bit SHA-1 HMAC |
@@ -97,6 +97,14 @@ Similar to [MIT krb5 encryption types](http://web.mit.edu/kerberos/krb5-1.14/doc
 | aes | The AES family: aes256-cts-hmac-sha1-96 and aes128-cts-hmac-sha1-96 |
 | rc4 | The RC4 family: arcfour-hmac |
 | camellia | The Camellia family: camellia256-cts-cmac and camellia128-cts-cmac |
+
+By default, the KDC only uses aes128-cts-hmac-sha1-96. Before 2.1.3, it also used des3-cbc-sha1-kd, which is deprecated by
+[RFC 8429](https://www.rfc-editor.org/rfc/rfc8429). If some clients or services still need it, set this in the [kdcdefaults]
+section of the KDC's kdc.conf file:
+```
+encryption_types = aes128-cts-hmac-sha1-96 des3-cbc-sha1-kd
+```
+Principals only have keys of the types that were configured when their password or key was last set.
 
 ### Identity Backend
 A standalone KDC server that can integrate various identity backends including:
