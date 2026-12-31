@@ -131,7 +131,7 @@ public class PkinitPreauthTest {
 
         kdcConfig = new KdcConfig();
         kdcConfig.setString(KdcConfigKey.KDC_REALM, REALM);
-        kdcConfig.setString(KdcConfigKey.PKINIT_IDENTITY, "pkinit/kdc-eku.pem");
+        kdcConfig.setString(KdcConfigKey.PKINIT_IDENTITY, "pkinit/kdc-eku.pem,pkinit/kdc-eku.key");
         kdcConfig.setString(KdcConfigKey.PKINIT_ANCHORS, "FILE:pkinit/ca.pem");
         startKdc();
     }

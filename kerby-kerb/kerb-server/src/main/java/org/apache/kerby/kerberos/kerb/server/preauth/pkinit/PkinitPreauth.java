@@ -23,9 +23,6 @@ import org.apache.kerby.asn1.Asn1;
 import org.apache.kerby.asn1.parse.Asn1Container;
 import org.apache.kerby.asn1.parse.Asn1ParseResult;
 import org.apache.kerby.asn1.type.Asn1Integer;
-import org.apache.kerby.cms.type.CertificateChoices;
-import org.apache.kerby.cms.type.CertificateSet;
-import org.apache.kerby.cms.type.ContentInfo;
 import org.apache.kerby.cms.type.EncapsulatedContentInfo;
 import org.apache.kerby.cms.type.SignedData;
 import org.apache.kerby.kerberos.kerb.KrbCodec;
@@ -34,10 +31,8 @@ import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.common.CheckSumUtil;
 import org.apache.kerby.kerberos.kerb.crypto.dh.DiffieHellmanServer;
 import org.apache.kerby.kerberos.kerb.preauth.PluginRequestContext;
-import org.apache.kerby.kerberos.kerb.preauth.pkinit.CertificateHelper;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.CmsMessageType;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.PkinitCrypto;
-import org.apache.kerby.kerberos.kerb.preauth.pkinit.PkinitPlgCryptoContext;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.PkinitPreauthMeta;
 import org.apache.kerby.kerberos.kerb.server.KdcContext;
 import org.apache.kerby.kerberos.kerb.server.preauth.AbstractPreauthPlugin;
@@ -55,7 +50,6 @@ import org.apache.kerby.kerberos.kerb.type.pa.pkinit.KdcDhKeyInfo;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PaPkAsRep;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PaPkAsReq;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PkAuthenticator;
-import org.apache.kerby.x509.type.Certificate;
 import org.apache.kerby.x509.type.DhParameter;
 import org.apache.kerby.x509.type.SubjectPublicKeyInfo;
 import org.slf4j.Logger;
@@ -73,7 +67,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PkinitPreauth extends AbstractPreauthPlugin {
 
     private static final Logger LOG = LoggerFactory.getLogger(PkinitPreauth.class);
-    private static final String ID_SIGNED_DATA = "1.2.840.113549.1.7.2";
     // The extended key usages which are accepted for clients
     private static final String ID_PKINIT_CLIENT_AUTH = "1.3.6.1.5.2.3.4";
     private static final String ID_MS_SMARTCARD_LOGON = "1.3.6.1.4.1.311.20.2.2";
@@ -143,11 +136,11 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
                 authPack = KrbCodec.decode(eContentInfo.getContent(), AuthPack.class);
 
             } else {
-                SignedData signedData = decodeSignedData(signedAuthPack);
+                SignedData signedData = PkinitCrypto.decodeSignedData(signedAuthPack);
 
                 X509Certificate clientCertificate = PkinitCrypto.verifySignedData(
                         CmsMessageType.CMS_SIGN_CLIENT, signedData,
-                        loadAnchors(kdcRequest.getKdcContext().getConfig().getPkinitAnchors()));
+                        PkinitCrypto.loadAnchors(kdcRequest.getKdcContext().getConfig().getPkinitAnchors()));
                 checkClientCertificate(clientCertificate, kdcRequest.getClientPrincipal());
 
                 authPack = KrbCodec.decode(
@@ -232,7 +225,7 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
 
                 String identity = pkinitContext.identityOpts.getIdentity();
 
-                PaPkAsRep paPkAsRep = makePaPkAsRep(serverPubKey, identity);
+                PaPkAsRep paPkAsRep = makePaPkAsRep(serverPubKey, identity, pkAuthenticator.getNonce());
                 PaDataEntry paDataEntry = makeEntry(paPkAsRep);
 
                 kdcRequest.getPreauthContext().getOutputPaData().add(paDataEntry);
@@ -252,43 +245,6 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
 
         // PK_AS_REP is only sent by the KDC, so it doesn't authenticate a client
         return false;
-    }
-
-    private static SignedData decodeSignedData(byte[] signedAuthPack) throws KrbException {
-        SignedData signedData = null;
-        if (signedAuthPack != null) {
-            try {
-                ContentInfo contentInfo = new ContentInfo();
-                contentInfo.decode(signedAuthPack);
-                if (ID_SIGNED_DATA.equals(contentInfo.getContentType())) {
-                    signedData = contentInfo.getContentAs(SignedData.class);
-                }
-            } catch (IOException | RuntimeException e) {
-                // Decoding the content throws a RuntimeException if it is malformed
-                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, e);
-            }
-        }
-        if (signedData == null) {
-            throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED,
-                    "The signedAuthPack is not a CMS SignedData");
-        }
-        return signedData;
-    }
-
-    private static List<X509Certificate> loadAnchors(List<String> locations) throws KrbException {
-        List<X509Certificate> anchors = new ArrayList<>();
-        for (String location : locations) {
-            if (location.trim().isEmpty()) {
-                continue;
-            }
-            for (java.security.cert.Certificate certificate : CertificateHelper.loadCerts(location.trim())) {
-                anchors.add((X509Certificate) certificate);
-            }
-        }
-        if (anchors.isEmpty()) {
-            LOG.error("PKINIT client certificates can't be verified as pkinit_anchors is not configured");
-        }
-        return anchors;
     }
 
     /**
@@ -348,54 +304,22 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
         return paDataEntry;
     }
 
-    private PaPkAsRep makePaPkAsRep(DHPublicKey severPubKey, String identityString) throws KrbException {
+    private PaPkAsRep makePaPkAsRep(DHPublicKey severPubKey, String identity, int nonce) throws KrbException {
+        KdcDhKeyInfo kdcDhKeyInfo = new KdcDhKeyInfo();
+        kdcDhKeyInfo.setSubjectPublicKey(KrbCodec.encode(new Asn1Integer(severPubKey.getY())));
+        // RFC 4556, 3.2.3.1: the nonce of the request and no expiration, as the DH keys are never reused
+        kdcDhKeyInfo.setNonce(nonce);
 
-        List<X509Certificate> certificates = new ArrayList<>();
-        if (identityString != null) {
-            List<String> identityList = Arrays.asList(identityString.split(","));
-            for (String identity : identityList) {
-                try {
-                    List<java.security.cert.Certificate> loadedCerts = CertificateHelper.loadCerts(identity);
-                    if (!loadedCerts.isEmpty()) {
-                        certificates.add((X509Certificate) loadedCerts.iterator().next());
-                    }
-                } catch (KrbException e) {
-                    LOG.warn("Error loading X.509 Certificate", e);
-                }
-            }
-        } else {
-            LOG.warn("No PKINIT identity keys specified");
+        DhRepInfo dhRepInfo = new DhRepInfo();
+        try {
+            dhRepInfo.setDHSignedData(PkinitCrypto.signKdcDhKeyInfo(identity, kdcDhKeyInfo));
+        } catch (KrbException e) {
+            LOG.error("PKINIT is not available, as the KDC can't sign with pkinit_identity", e);
+            throw new KrbException(KrbErrorCode.KRB_ERR_GENERIC, "The KDC is not correctly configured for PKINIT");
         }
 
         PaPkAsRep paPkAsRep = new PaPkAsRep();
-        DhRepInfo dhRepInfo = new DhRepInfo();
-        KdcDhKeyInfo kdcDhKeyInfo = new KdcDhKeyInfo();
-
-        Asn1Integer publickey = new Asn1Integer(severPubKey.getY());
-        byte[] pubKeyData = KrbCodec.encode(publickey);
-        kdcDhKeyInfo.setSubjectPublicKey(pubKeyData);
-        kdcDhKeyInfo.setNonce(0);
-        kdcDhKeyInfo.setDHKeyExpiration(
-                new KerberosTime(System.currentTimeMillis() + KerberosTime.DAY));
-
-        byte[] signedDataBytes = null;
-
-        CertificateSet certificateSet = new CertificateSet();
-        for (X509Certificate x509Certificate : certificates) {
-            Certificate certificate = PkinitCrypto.changeToCertificate(x509Certificate);
-            CertificateChoices certificateChoices = new CertificateChoices();
-            certificateChoices.setCertificate(certificate);
-            certificateSet.addElement(certificateChoices);
-        }
-
-        String oid = PkinitPlgCryptoContext.getIdPkinitDHKeyDataOID();
-        signedDataBytes = PkinitCrypto.cmsSignedDataCreate(KrbCodec.encode(kdcDhKeyInfo), oid, 3, null,
-                                                           certificateSet, null, null);
-
-        dhRepInfo.setDHSignedData(signedDataBytes);
-
         paPkAsRep.setDHRepInfo(dhRepInfo);
-
         return paPkAsRep;
     }
 

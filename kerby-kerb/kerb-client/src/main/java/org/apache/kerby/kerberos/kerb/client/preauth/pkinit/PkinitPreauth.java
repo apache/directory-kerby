@@ -22,9 +22,6 @@ package org.apache.kerby.kerberos.kerb.client.preauth.pkinit;
 import org.apache.kerby.KOptions;
 import org.apache.kerby.asn1.type.Asn1Integer;
 import org.apache.kerby.asn1.type.Asn1ObjectIdentifier;
-import org.apache.kerby.cms.type.CertificateChoices;
-import org.apache.kerby.cms.type.CertificateSet;
-import org.apache.kerby.cms.type.ContentInfo;
 import org.apache.kerby.cms.type.SignedData;
 import org.apache.kerby.kerberos.kerb.KrbCodec;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
@@ -34,13 +31,11 @@ import org.apache.kerby.kerberos.kerb.client.PkinitOption;
 import org.apache.kerby.kerberos.kerb.client.preauth.AbstractPreauthPlugin;
 import org.apache.kerby.kerberos.kerb.client.request.KdcRequest;
 import org.apache.kerby.kerberos.kerb.common.CheckSumUtil;
-import org.apache.kerby.kerberos.kerb.common.KrbUtil;
 import org.apache.kerby.kerberos.kerb.crypto.dh.DhGroup;
 import org.apache.kerby.kerberos.kerb.crypto.dh.DiffieHellmanClient;
 import org.apache.kerby.kerberos.kerb.preauth.PaFlag;
 import org.apache.kerby.kerberos.kerb.preauth.PaFlags;
 import org.apache.kerby.kerberos.kerb.preauth.PluginRequestContext;
-import org.apache.kerby.kerberos.kerb.preauth.pkinit.CertificateHelper;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.CmsMessageType;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.PkinitCrypto;
 import org.apache.kerby.kerberos.kerb.preauth.pkinit.PkinitIdentity;
@@ -51,7 +46,6 @@ import org.apache.kerby.kerberos.kerb.type.base.CheckSum;
 import org.apache.kerby.kerberos.kerb.type.base.CheckSumType;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionKey;
 import org.apache.kerby.kerberos.kerb.type.base.EncryptionType;
-import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
 import org.apache.kerby.kerberos.kerb.type.pa.PaData;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataEntry;
 import org.apache.kerby.kerberos.kerb.type.pa.PaDataType;
@@ -63,7 +57,6 @@ import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PaPkAsReq;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.PkAuthenticator;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.TrustedCertifiers;
 import org.apache.kerby.x509.type.AlgorithmIdentifier;
-import org.apache.kerby.x509.type.Certificate;
 import org.apache.kerby.x509.type.DhParameter;
 import org.apache.kerby.x509.type.SubjectPublicKeyInfo;
 import org.slf4j.Logger;
@@ -71,10 +64,7 @@ import org.slf4j.LoggerFactory;
 
 import javax.crypto.interfaces.DHPublicKey;
 import javax.crypto.spec.DHParameterSpec;
-import java.io.IOException;
 import java.math.BigInteger;
-import java.security.cert.X509Certificate;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
@@ -330,80 +320,27 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
             LOG.info("processing PK_AS_REP");
 
             PaPkAsRep paPkAsRep = KrbCodec.decode(paEntry.getPaDataValue(), PaPkAsRep.class);
-            DhRepInfo dhRepInfo = paPkAsRep.getDHRepInfo();
-
-            byte[] dhSignedData = dhRepInfo.getDHSignedData();
-
-            ContentInfo contentInfo = new ContentInfo();
-            try {
-                contentInfo.decode(dhSignedData);
-            } catch (IOException e) {
-                LOG.error("Fail to decode dhSignedData. " + e);
+            if (!(paPkAsRep.getValue() instanceof DhRepInfo)) {
+                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED,
+                        "The KDC didn't use Diffie-Hellman key agreement for PKINIT");
             }
 
-            SignedData signedData = contentInfo.getContentAs(SignedData.class);
-
-            PkinitCrypto.verifyCmsSignedData(
-                    CmsMessageType.CMS_SIGN_SERVER, signedData);
-
-            if (kdcRequest.getContext().getConfig().getPkinitAnchors().isEmpty()) {
-                LOG.error("No PKINIT anchors specified");
-                throw new KrbException("No PKINIT anchors specified");
-            }
-            String anchorFileName = kdcRequest.getContext().getConfig().getPkinitAnchors().get(0);
-
-            X509Certificate x509Certificate = null;
-            try {
-                List<java.security.cert.Certificate> certs =
-                    CertificateHelper.loadCerts(anchorFileName);
-                if (certs != null && !certs.isEmpty()) {
-                    x509Certificate = (X509Certificate) certs.iterator().next();
-                }
-            } catch (KrbException e) {
-                LOG.error("Fail to load certs from archor file. " + e);
-            }
-
-            if (x509Certificate == null) {
-                LOG.error("Failed to load PKINIT anchor");
-                throw new KrbException("Failed to load PKINIT anchor");
-            }
-
-            CertificateSet certificateSet = signedData.getCertificates();
-            if (certificateSet == null || certificateSet.getElements().isEmpty()) {
-                throw new KrbException("No PKINIT Certs");
-            }
-            List<Certificate> certificates = new ArrayList<>();
-            List<CertificateChoices> certificateChoicesList = certificateSet.getElements();
-            for (CertificateChoices certificateChoices : certificateChoicesList) {
-                certificates.add(certificateChoices.getCertificate());
-            }
-
-            try {
-                PkinitCrypto.validateChain(certificates, x509Certificate);
-            } catch (Exception e) {
-                throw new KrbException(KrbErrorCode.KDC_ERR_INVALID_CERTIFICATE, e);
-            }
-
-            PrincipalName kdcPrincipal = KrbUtil.makeTgsPrincipal(
-                    kdcRequest.getContext().getConfig().getKdcRealm());
-            //TODO USE CertificateSet
-            boolean validSan = PkinitCrypto.verifyKdcSan(
-                    kdcRequest.getContext().getConfig().getPkinitKdcHostName(), kdcPrincipal,
-                    certificates);
-            if (!validSan) {
-                LOG.error("Did not find an acceptable SAN in KDC certificate");
-            }
-
-            LOG.info("skipping EKU check");
+            // The signature proves that the DH public value comes from the KDC
+            SignedData signedData = PkinitCrypto.decodeSignedData(paPkAsRep.getDHRepInfo().getDHSignedData());
+            PkinitCrypto.verifySignedData(CmsMessageType.CMS_SIGN_SERVER, signedData,
+                    PkinitCrypto.loadAnchors(kdcRequest.getContext().getConfig().getPkinitAnchors()));
 
             LOG.info("as_rep: DH key transport algorithm");
-            KdcDhKeyInfo kdcDhKeyInfo = new KdcDhKeyInfo();
-            try {
-                kdcDhKeyInfo.decode(signedData.getEncapContentInfo().getContent());
-            } catch (IOException e) {
-                String errMessage = "failed to decode KdcDhKeyInfo " + e.getMessage();
-                LOG.error(errMessage);
-                throw new KrbException(errMessage);
+            KdcDhKeyInfo kdcDhKeyInfo = KrbCodec.decode(
+                    signedData.getEncapContentInfo().getContent(), KdcDhKeyInfo.class);
+            // It would be 0 if the KDC reuses its DH keys, but only clients that send a DH nonce allow that
+            if (kdcDhKeyInfo.getNonce() != kdcRequest.getChosenNonce()) {
+                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED,
+                        "The nonce in the PKINIT reply does not match the request");
+            }
+            if (kdcDhKeyInfo.getSubjectPublicKey() == null) {
+                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED,
+                        "There is no DH public value in the PKINIT reply");
             }
 
             byte[] subjectPublicKey = kdcDhKeyInfo.getSubjectPublicKey().getValue();
@@ -415,6 +352,7 @@ public class PkinitPreauth extends AbstractPreauthPlugin {
             BigInteger p = client.getDhParam().getP();
             BigInteger g = client.getDhParam().getG();
 
+            PkinitCrypto.checkDHPublicValue(p, y);
             DHPublicKey dhPublicKey = PkinitCrypto.createDHPublicKey(p, g, y);
 
             EncryptionKey secretKey = null;

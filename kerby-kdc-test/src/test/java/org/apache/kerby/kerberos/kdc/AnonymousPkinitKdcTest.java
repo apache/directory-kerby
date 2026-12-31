@@ -64,8 +64,8 @@ public class AnonymousPkinitKdcTest extends KdcTestBase {
     protected void configKdcSeverAndClient() {
         super.configKdcSeverAndClient();
 
-        String pkinitIdentity = getClass().getResource("/kdccerttest.pem").getPath() + ","
-                + getClass().getResource("/kdckey.pem").getPath();
+        String pkinitIdentity = getClass().getResource("/pkinit/kdc.pem").getPath() + ","
+                + getClass().getResource("/pkinit/kdc.key").getPath();
         getKdcServer().getKdcConfig().setString(KdcConfigKey.PKINIT_IDENTITY, pkinitIdentity);
 
         String pkinitAnchors = getClass().getResource("/cacerttest.pem").getPath();
@@ -107,6 +107,15 @@ public class AnonymousPkinitKdcTest extends KdcTestBase {
         assertThat(encPart.getCname().getNameType()).isEqualTo(NameType.NT_WELLKNOWN);
         assertThat(encPart.getCrealm()).isEqualTo("WELLKNOWN:ANONYMOUS");
         assertThat(encPart.getFlags().isFlagSet(TicketFlag.ANONYMOUS)).isTrue();
+    }
+
+    @Test
+    public void testKdcIdentityWithoutKey() {
+        for (String identity : new String[] {"/pkinit/kdc.pem", "/pkinit/kdc.key"}) {
+            getKdcServer().getKdcConfig().setString(KdcConfigKey.PKINIT_IDENTITY,
+                    getClass().getResource(identity).getPath());
+            assertThatThrownBy(() -> pkinitClient.requestTgt()).isInstanceOf(KrbException.class);
+        }
     }
 
     @Test

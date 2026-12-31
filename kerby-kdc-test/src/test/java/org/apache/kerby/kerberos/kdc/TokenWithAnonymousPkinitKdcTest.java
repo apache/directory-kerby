@@ -36,8 +36,8 @@ public class TokenWithAnonymousPkinitKdcTest extends TokenKdcTestBase {
     protected void configKdcSeverAndClient() {
         super.configKdcSeverAndClient();
 
-        String pkinitIdentity = getClass().getResource("/kdccerttest.pem").getPath() + ","
-                + getClass().getResource("/kdckey.pem").getPath();
+        String pkinitIdentity = getClass().getResource("/pkinit/kdc.pem").getPath() + ","
+                + getClass().getResource("/pkinit/kdc.key").getPath();
         getKdcServer().getKdcConfig().setString(KdcConfigKey.PKINIT_IDENTITY, pkinitIdentity);
 
         String pkinitAnchors = getClass().getResource("/cacerttest.pem").getPath();
