@@ -25,6 +25,8 @@ import org.apache.kerby.asn1.type.Asn1Integer;
 import org.apache.kerby.asn1.type.Asn1SequenceType;
 import org.apache.kerby.x500.type.Name;
 
+import java.math.BigInteger;
+
 /**
  * Ref. RFC5652
  * <pre>
@@ -75,5 +77,9 @@ public class IssuerAndSerialNumber extends Asn1SequenceType {
 
     public void setSerialNumber(int serialNumber) {
         setFieldAsInt(IssuerAndSerialNumberField.SERIAL_NUMBER, serialNumber);
+    }
+
+    public void setSerialNumber(BigInteger serialNumber) {
+        setFieldAs(IssuerAndSerialNumberField.SERIAL_NUMBER, new Asn1Integer(serialNumber));
     }
 }

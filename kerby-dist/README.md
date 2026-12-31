@@ -142,7 +142,9 @@ Then:
 openssl x509 -req -in kdc.req -CAkey cakey.pem -CA cacert.pem -out kdc.pem -extfile pkinit_extensions -extensions kdc_cert -CAcreateserial -days 3650
 ```
 
-#### 6 . On the KDC, you must set the pkinit_identity variable to provide the KDC certificate.
+#### 6 . On the KDC, you must set the pkinit_identity variable to provide the KDC certificate and its private key.
+The KDC signs its replies with this key, which must not be encrypted. RSA keys, and EC keys in PKCS#8 format, are supported.
+The certificate file may also contain intermediate certificates, after the one of the KDC.
 Configure the following relation in the[kdcdefaults] section of the KDC’s kdc.conf file
 ```
 pkinit_identity = FILE:/var/lib/krb5kdc/kdc.pem,/var/lib/krb5kdc/kdckey.pem
@@ -152,6 +154,7 @@ pkinit_identity = FILE:/var/lib/krb5kdc/kdc.pem,/var/lib/krb5kdc/kdckey.pem
 ```
 pkinit_anchors = FILE:/etc/krb5/cacert.pem
 ```
+The client only accepts the reply of the KDC if it is signed with a certificate that was issued by one of these authorities.
 
 #### 8. Create the principalWELLKNOWN/ANONYMOUS using the command:
 ```
@@ -179,6 +182,7 @@ pkinit_dh_min_bits = 1024
 ```
 Upgrade the KDC before the clients. Kerby 2.1.3 derives the PKINIT reply key as RFC 4556 requires, which older versions only
 do for some encryption types. With the default encryption type, newer clients can't use PKINIT with a KDC before 2.1.3.
+A KDC before 2.1.3 doesn't sign its replies either, so newer clients always refuse them.
 
 #### 10. PKINIT with client certificates
 The KDC only accepts a client certificate if it can verify it, so the pkinit_anchors variable must also be set in the

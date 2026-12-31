@@ -21,6 +21,7 @@ package org.apache.kerby.kerberos.kerb.preauth.pkinit;
 import org.apache.kerby.asn1.type.Asn1ObjectIdentifier;
 import org.apache.kerby.asn1.type.Asn1OctetString;
 import org.apache.kerby.cms.type.CertificateSet;
+import org.apache.kerby.cms.type.ContentInfo;
 import org.apache.kerby.cms.type.DigestAlgorithmIdentifiers;
 import org.apache.kerby.cms.type.EncapsulatedContentInfo;
 import org.apache.kerby.cms.type.RevocationInfoChoices;
@@ -31,6 +32,7 @@ import org.apache.kerby.kerberos.kerb.KrbCodec;
 import org.apache.kerby.kerberos.kerb.KrbErrorCode;
 import org.apache.kerby.kerberos.kerb.KrbException;
 import org.apache.kerby.kerberos.kerb.type.base.PrincipalName;
+import org.apache.kerby.kerberos.kerb.type.pa.pkinit.KdcDhKeyInfo;
 import org.apache.kerby.kerberos.kerb.type.pa.pkinit.Krb5PrincipalName;
 import org.apache.kerby.util.HexUtil;
 import org.apache.kerby.x509.type.Certificate;
@@ -44,27 +46,17 @@ import org.slf4j.LoggerFactory;
 import javax.crypto.interfaces.DHPublicKey;
 import javax.crypto.spec.DHParameterSpec;
 import javax.crypto.spec.DHPublicKeySpec;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.security.InvalidAlgorithmParameterException;
 import java.security.KeyFactory;
 import java.security.NoSuchAlgorithmException;
-import java.security.NoSuchProviderException;
-import java.security.cert.CertPath;
-import java.security.cert.CertPathValidator;
-import java.security.cert.CertPathValidatorException;
+import java.security.PrivateKey;
 import java.security.cert.CertificateEncodingException;
-import java.security.cert.CertificateException;
 import java.security.cert.CertificateExpiredException;
-import java.security.cert.CertificateFactory;
 import java.security.cert.CertificateNotYetValidException;
-import java.security.cert.PKIXParameters;
-import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.security.spec.InvalidKeySpecException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -75,6 +67,7 @@ public class PkinitCrypto {
     private static final Logger LOG = LoggerFactory.getLogger(PkinitCrypto.class);
     private static final String ID_SUBJECT_ALT_NAME = "2.5.29.17";
     private static final String ID_PKINIT_SAN = "1.3.6.1.5.2.2";
+    private static final String ID_SIGNED_DATA = "1.2.840.113549.1.7.2";
 
     /**
      * Check the content type of CMS Signed Data. This does NOT verify the signature, see
@@ -117,6 +110,87 @@ public class PkinitCrypto {
         }
         verifyCmsSignedData(cmsMsgType, signedData);
         return CmsSignatureVerifier.verify(signedData, anchors);
+    }
+
+    /**
+     * Decode a CMS ContentInfo which contains a SignedData
+     * @param encoded The encoded ContentInfo
+     * @return the signed data
+     * @throws KrbException if it is something else
+     */
+    public static SignedData decodeSignedData(byte[] encoded) throws KrbException {
+        SignedData signedData = null;
+        if (encoded != null) {
+            try {
+                ContentInfo contentInfo = new ContentInfo();
+                contentInfo.decode(encoded);
+                if (ID_SIGNED_DATA.equals(contentInfo.getContentType())) {
+                    signedData = contentInfo.getContentAs(SignedData.class);
+                }
+            } catch (IOException | RuntimeException e) {
+                // Decoding the content throws a RuntimeException if it is malformed
+                throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, e);
+            }
+        }
+        if (signedData == null) {
+            throw new KrbException(KrbErrorCode.KDC_ERR_PREAUTH_FAILED, "The content is not a CMS SignedData");
+        }
+        return signedData;
+    }
+
+    /**
+     * Load the trust anchors
+     * @param locations The values of pkinit_anchors
+     * @return the certificates, which are empty if there are no locations
+     * @throws KrbException if a certificate can't be loaded
+     */
+    public static List<X509Certificate> loadAnchors(List<String> locations) throws KrbException {
+        List<X509Certificate> anchors = new ArrayList<>();
+        for (String location : locations) {
+            if (location.trim().isEmpty()) {
+                continue;
+            }
+            for (java.security.cert.Certificate certificate : CertificateHelper.loadCerts(location.trim())) {
+                anchors.add((X509Certificate) certificate);
+            }
+        }
+        if (anchors.isEmpty()) {
+            LOG.error("PKINIT certificates can't be verified as pkinit_anchors is not configured");
+        }
+        return anchors;
+    }
+
+    /**
+     * Sign the KDCDHKeyInfo of a PKINIT reply
+     * @param identity The value of pkinit_identity, a certificate file and a key file separated by a comma
+     * @param kdcDhKeyInfo The key info
+     * @return the encoded ContentInfo with the SignedData
+     * @throws KrbException if the certificate or the key can't be loaded
+     */
+    public static byte[] signKdcDhKeyInfo(String identity, KdcDhKeyInfo kdcDhKeyInfo) throws KrbException {
+        String[] files = identity.split(",");
+        if (files.length < 2) {
+            throw new KrbException("pkinit_identity must contain a certificate file and a key file: " + identity);
+        }
+        String certificateFile = files[0].trim();
+        String keyFile = files[1].trim();
+
+        List<X509Certificate> certificates = new ArrayList<>();
+        for (java.security.cert.Certificate loaded : CertificateHelper.loadCerts(certificateFile)) {
+            X509Certificate certificate = (X509Certificate) loaded;
+            // The client must already have the root certificate, so don't send it
+            if (certificates.isEmpty()
+                    || !certificate.getSubjectX500Principal().equals(certificate.getIssuerX500Principal())) {
+                certificates.add(certificate);
+            }
+        }
+        if (certificates.isEmpty()) {
+            throw new KrbException("No certificate found in " + certificateFile);
+        }
+        PrivateKey privateKey = CertificateHelper.loadPrivateKey(keyFile,
+                certificates.get(0).getPublicKey().getAlgorithm());
+        return CmsSigner.sign(KrbCodec.encode(kdcDhKeyInfo), pkinitType2OID(CmsMessageType.CMS_SIGN_SERVER),
+                certificates, privateKey);
     }
 
     /**
@@ -354,99 +428,6 @@ public class PkinitCrypto {
         X509Certificate[] clientChain = new X509Certificate[3];
 
         return clientChain;
-    }
-
-    public static boolean verifyKdcSan(String hostname, PrincipalName kdcPrincipal,
-                                       List<Certificate> certificates) throws KrbException {
-
-        if (hostname == null) {
-            LOG.info("No pkinit_kdc_hostname values found in config file");
-        } else {
-            LOG.info("pkinit_kdc_hostname values found in config file");
-        }
-
-        try {
-            List<PrincipalName> princs = cryptoRetrieveCertSans(certificates);
-            if (princs != null) {
-                for (PrincipalName princ : princs) {
-                    LOG.info("PKINIT client found id-pkinit-san in KDC cert: " + princ.getName());
-                }
-                LOG.info("Checking pkinit sans.");
-
-                if (princs.contains(kdcPrincipal)) {
-                    LOG.info("pkinit san match found");
-                    return true;
-                } else {
-                    LOG.info("no pkinit san match found");
-                    return false;
-                }
-            } else {
-                return false;
-            }
-        } catch (KrbException e) {
-            String errMessage = "PKINIT client failed to decode SANs in KDC cert." + e;
-            LOG.error(errMessage);
-            throw new KrbException(KrbErrorCode.KDC_NAME_MISMATCH, errMessage);
-        }
-    }
-
-    public static List<PrincipalName> cryptoRetrieveCertSans(List<Certificate> certificates)
-            throws KrbException {
-        if (certificates.size() == 0) {
-            LOG.info("no certificate!");
-            return null;
-        }
-        return cryptoRetrieveX509Sans(certificates);
-    }
-
-    public static List<PrincipalName> cryptoRetrieveX509Sans(List<Certificate> certificates)
-            throws KrbException {
-
-        List<PrincipalName> principalNames = new ArrayList<>();
-        for (Certificate cert : certificates) {
-            LOG.info("Looking for SANs in cert: " + cert.getTBSCertificate().getSubject());
-            //TODO
-
-        }
-        return principalNames;
-    }
-
-    /**
-     * Validates a chain of {@link X509Certificate}s.
-     *
-     * @param certificateList The certificate list
-     * @param anchor The anchor
-     * @throws CertificateException e
-     * @throws NoSuchAlgorithmException e
-     * @throws InvalidAlgorithmParameterException e
-     * @throws CertPathValidatorException e
-     * @throws IOException
-     */
-    public static void validateChain(List<Certificate> certificateList, X509Certificate anchor)
-            throws CertificateException, NoSuchAlgorithmException, NoSuchProviderException,
-            InvalidAlgorithmParameterException, CertPathValidatorException, IOException {
-
-        CertificateFactory certificateFactory = CertificateFactory.getInstance("X.509");
-
-        // Convert into a list of X509Certificates
-        List<X509Certificate> certsList = new ArrayList<>(certificateList.size());
-        for (Certificate cert : certificateList) {
-            X509Certificate parsedCert =
-                (X509Certificate) certificateFactory.generateCertificate(
-                    new ByteArrayInputStream(cert.encode()));
-            certsList.add(parsedCert);
-        }
-
-        CertPath certPath = certificateFactory.generateCertPath(certsList);
-
-        CertPathValidator cpv = CertPathValidator.getInstance("PKIX");
-
-        TrustAnchor trustAnchor = new TrustAnchor(anchor, null);
-
-        PKIXParameters parameters = new PKIXParameters(Collections.singleton(trustAnchor));
-        parameters.setRevocationEnabled(false);
-
-        cpv.validate(certPath, parameters);
     }
 
     /**

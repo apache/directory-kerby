@@ -70,8 +70,8 @@ import java.util.Set;
 final class CmsSignatureVerifier {
     private static final Logger LOG = LoggerFactory.getLogger(CmsSignatureVerifier.class);
 
-    private static final String OID_CONTENT_TYPE = "1.2.840.113549.1.9.3";
-    private static final String OID_MESSAGE_DIGEST = "1.2.840.113549.1.9.4";
+    static final String OID_CONTENT_TYPE = "1.2.840.113549.1.9.3";
+    static final String OID_MESSAGE_DIGEST = "1.2.840.113549.1.9.4";
 
     private CmsSignatureVerifier() {
     }
